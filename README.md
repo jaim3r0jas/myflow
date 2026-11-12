@@ -74,12 +74,14 @@ wrap-up should add. The skills read it.
 The status line ([lib/statusline.sh](lib/statusline.sh), refreshed every second, needs `jq` and a powerline font):
 
 ```
- ~/P/h/w/api/retry-sync   feat/retry-sync ±  Opus 5.5 (1M)  ctx 42%     3 work, 2 talk of 6 │ 5h 37% 2h09m→15:42 │ 7d 81% 3d11h→Tue 00:52 │ 13:32
+ ~/P/h/w/api/retry-sync   feat/retry-sync ±  PR#709  Opus 5.5 (1M)  ctx 42%   3 work, 2 talk of 6 │ 5h 37% 2h09m→15:42 │ 7d 81% 3d11h→Tue 00:52 │ 13:32
 ```
 
-the folder, the branch (± with uncommitted changes), the model, the context used; on the right the hub's active
-items against `wip_limit`, the 5-hour and weekly limits used with the time to their reset, and the clock. A
-`statusLine` you set yourself is never replaced: remove it and run `theflow install` to switch to theflow's.
+the folder, the branch (± with uncommitted changes), its open PR (`PR#709`, or `MR!42` on GitLab: a link a terminal
+with hyperlinks opens on click; looked up with `gh`/`glab` in the background and cached for a few minutes), the
+model, the context used; on the right the hub's active items against `wip_limit`, the 5-hour and weekly limits used
+with the time to their reset, and the clock. A `statusLine` you set yourself is never replaced: remove it and run
+`theflow install` to switch to theflow's.
 
 ## Commands
 

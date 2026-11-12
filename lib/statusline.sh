@@ -1,8 +1,8 @@
 #!/bin/bash
 # theflow's Claude Code status line (`theflow install` sets it, refreshed every second). Reads Claude's JSON on stdin.
-# Left, Agnoster-like: dir > git branch (± dirty) > model > context used. Right: the hub's active items (work and talk)
-# against wip_limit, the 5h and 7d rate limits used (time to reset → reset time), the clock.
-# Needs jq and a powerline (Nerd) font; truecolor Gruvbox.
+# Left, Agnoster-like: dir > git branch (± dirty) > its open PR/MR (a link) > model > context used. Right: the hub's
+# active items (work and talk) against wip_limit, the 5h and 7d rate limits used (time to reset → reset time), the clock.
+# Needs jq and a powerline (Nerd) font; truecolor Gruvbox. The PR/MR segment also needs gh or glab.
 # so ${#var} counts characters, not bytes (macOS has no C.UTF-8, most Linux images only that)
 case $OSTYPE in darwin*) export LC_ALL=en_US.UTF-8 ;; *) export LC_ALL=C.UTF-8 ;; esac
 command -v jq >/dev/null || { echo "theflow status line: needs jq"; exit 0; }
@@ -28,6 +28,7 @@ BG_DIR='80;73;69'      # bg2
 BG_CLEAN='152;151;26'  # green
 BG_DIRTY='215;153;33'  # yellow
 BG_MODEL='177;98;134'  # purple
+BG_PR='69;133;136'     # blue
 BG_OK='104;157;106'    # aqua
 BG_WARN='215;153;33'   # yellow
 BG_BAD='204;36;29'     # red
@@ -41,15 +42,18 @@ prev=""   # background rgb of the previous segment
 left=""
 left_w=0  # visible width of the left side
 
-# seg BG FG TEXT : draw a segment, with an arrow coloured by the previous background
+# seg BG FG TEXT [URL] : draw a segment, with an arrow coloured by the previous background; with a URL the text is an
+# OSC 8 hyperlink (clickable where the terminal supports it, the same text elsewhere), its escapes not counted as width
 seg() {
-  local bg=$1 fg=$2 text=$3 s
+  local bg=$1 fg=$2 text=$3 url=${4:-} shown=$3 s
   if [ -n "$prev" ]; then
     printf -v s '\033[48;2;%sm\033[38;2;%sm%s' "$bg" "$prev" "$SEP"
     left+=$s
     left_w=$((left_w + 1))
   fi
-  printf -v s '\033[48;2;%sm\033[38;2;%sm %s ' "$bg" "$fg" "$text"
+  # BEL-terminated, as Claude Code's status line docs write it
+  [ -n "$url" ] && printf -v shown '\033]8;;%s\a%s\033]8;;\a' "$url" "$text"
+  printf -v s '\033[48;2;%sm\033[38;2;%sm %s ' "$bg" "$fg" "$shown"
   left+=$s
   left_w=$((left_w + ${#text} + 2))
   prev=$bg
@@ -74,16 +78,105 @@ shorten() {
   printf '%s' "$out"
 }
 
+# The branch's open PR (GitHub) or MR (GitLab), never fetched while rendering: a cache file per repo and branch holds
+# "<label>\t<url>" (PR#123 or MR!123; empty: none) and, when it is missing or older than its TTL, a detached refresh
+# rewrites it while this render shows what it has. No gh/glab, no network, a host that is neither: no segment.
+PR_TTL=5; NO_PR_TTL=2   # minutes; a refresh takes at most 3 calls of 20s, its lock counts as dead after 2 minutes
+
+# t20 CMD… : run CMD, killed after 20s (stock macOS has no timeout)
+t20() {
+  "$@" &
+  local p=$! w rc
+  (sleep 20; kill "$p") >/dev/null 2>&1 &
+  w=$!
+  wait "$p"; rc=$?
+  kill "$w" 2>/dev/null
+  return $rc
+}
+
+# pr_fetch HOST OWNER/NAME BRANCH : print "<label>\t<url>" of the branch's open PR/MR from this repo (not a fork's
+# branch of the same name), nothing when there is none; fail when it can't ask. github*/gitlab* hosts go to gh/glab,
+# any other to the one logged in there (GitHub Enterprise, a self-hosted GitLab).
+pr_fetch() {
+  local host=$1 repo=$2 kind json
+  case $host in
+    *github*) kind=github ;;
+    *gitlab*) kind=gitlab ;;
+    *) if command -v gh >/dev/null && t20 gh auth status --hostname "$host" >/dev/null 2>&1; then kind=github
+       elif command -v glab >/dev/null && t20 glab auth status --hostname "$host" >/dev/null 2>&1; then kind=gitlab
+       else return 0; fi ;;
+  esac
+  if [ $kind = github ]; then
+    command -v gh >/dev/null || return 1
+    json=$(t20 gh pr list --repo "$host/$repo" --head "$3" --state open --limit 10 \
+      --json number,url,headRepositoryOwner) || return 1
+    jq -r --arg owner "${repo%%/*}" 'first(.[] | select((.headRepositoryOwner.login // "" | ascii_downcase)
+        == ($owner | ascii_downcase)) | select((.number | type) == "number" and (.url | test("^https://[!-~]+$")))
+        | "PR#\(.number)\t\(.url)") // empty' <<< "$json"
+  else
+    command -v glab >/dev/null || return 1
+    json=$(t20 glab mr list --repo "https://$host/$repo" --source-branch "$3" --per-page 10 -F json) || return 1
+    jq -r 'first(.[] | select(.source_project_id == .target_project_id)
+        | select((.iid | type) == "number" and (.web_url | test("^https://[!-~]+$")))
+        | "MR!\(.iid)\t\(.web_url)") // empty' <<< "$json"
+  fi
+}
+
+# pr_refresh CACHE BRANCH : rewrite the cache (run in the repo); when it can't ask, keep what it holds another TTL
+pr_refresh() {
+  local cache=$1 url rest host repo ssh="" real out
+  url=$(git --no-optional-locks remote get-url origin 2>/dev/null) || url=""
+  case $url in
+    https://* | http://*) rest=${url#*://}; rest=${rest#*@}; host=${rest%%[:/]*}; repo=${rest#*/} ;;
+    ssh://*) rest=${url#ssh://}; rest=${rest#*@}; host=${rest%%[:/]*}; repo=${rest#*/}; ssh=1 ;;
+    *:*) rest=${url#*@}; host=${rest%%:*}; repo=${rest#*:}; ssh=1 ;;   # git@host:owner/name, an ssh alias
+    *) host="" ;;   # no origin, a local path
+  esac
+  repo=${repo%/}; repo=${repo%.git}
+  if [ -n "$ssh" ]; then   # an ssh alias (Host work → HostName github.com) to its real host
+    real=$(ssh -G "$host" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')
+    [ -n "$real" ] && host=$real
+  fi
+  if [ -z "$host" ] || [ "$repo" = "${repo#*/}" ]; then out=""
+  elif ! out=$(pr_fetch "$host" "$repo" "$2"); then
+    if [ -f "$cache" ]; then touch "$cache"; else : > "$cache"; fi
+    return
+  fi
+  printf '%s' "$out" > "$cache.tmp.$$" && mv -f "$cache.tmp.$$" "$cache"
+}
+
+pr_seg() {
+  local top key cache lock label="" url="" ttl
+  top=$(git -C "$dir" --no-optional-locks rev-parse --show-toplevel 2>/dev/null) || return 0
+  read -r key _ < <(printf '%s\t%s' "$top" "$branch" | cksum)
+  cache="${XDG_CACHE_HOME:-$HOME/.cache}/theflow/pr/$key"
+  [ -s "$cache" ] && IFS=$'\t' read -r label url < "$cache"
+  [ -n "$label" ] && ttl=$PR_TTL || ttl=$NO_PR_TTL
+  if [ ! -f "$cache" ] || [ -n "$(find "$cache" -mmin +"$ttl" 2>/dev/null)" ]; then
+    lock="$cache.lock"
+    mkdir -p "${cache%/*}" 2>/dev/null
+    [ -n "$(find "$lock" -maxdepth 0 -mmin +2 2>/dev/null)" ] && rmdir "$lock" 2>/dev/null   # a refresh that died
+    if mkdir "$lock" 2>/dev/null; then
+      (cd "$top" && pr_refresh "$cache" "$branch"; rmdir "$lock") </dev/null >/dev/null 2>&1 &
+    fi
+  fi
+  case $url in https://*[[:cntrl:][:space:]]* | https://) return 0 ;; https://*) ;; *) return 0 ;; esac
+  case ${label:3} in '' | *[!0-9]*) return 0 ;; esac
+  case $label in PR#* | MR!*) seg "$BG_PR" "$FG_LIGHT" "$label" "$url" ;; esac
+}
+
 if [ "$dir" != "-" ]; then
   seg "$BG_DIR" "$FG_LIGHT" "$(shorten "$dir")"
-  branch=$(git -C "$dir" --no-optional-locks symbolic-ref --short HEAD 2>/dev/null \
-    || git -C "$dir" --no-optional-locks rev-parse --short HEAD 2>/dev/null)
+  attached=1
+  branch=$(git -C "$dir" --no-optional-locks symbolic-ref --short HEAD 2>/dev/null) \
+    || { attached=""; branch=$(git -C "$dir" --no-optional-locks rev-parse --short HEAD 2>/dev/null); }
   if [ -n "$branch" ]; then
     if [ -n "$(git -C "$dir" --no-optional-locks status --porcelain 2>/dev/null | head -n 1)" ]; then
       seg "$BG_DIRTY" "$FG_DARK" "$BRANCH $branch ±"
     else
       seg "$BG_CLEAN" "$FG_DARK" "$BRANCH $branch"
     fi
+    [ -n "$attached" ] && pr_seg   # a detached HEAD has no PR
   fi
 fi
 
