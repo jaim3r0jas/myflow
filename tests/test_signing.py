@@ -50,15 +50,22 @@ class SigningTest(unittest.TestCase):
     # ---- doctor: config only --------------------------------------------------------------------------------------
 
     def test_gaps_when_nothing_is_set(self):
-        self.assertEqual(flowlib.signing_gaps(self.mine), ["commit.gpgsign is not true", "user.signingkey unset"])
+        self.assertEqual(flowlib.signing_gaps(self.mine), ["commit.gpgsign is not true"])
 
-    def test_gaps_when_only_gpgsign_is_set(self):
+    def test_gpg_needs_no_signing_key(self):
         git(self.mine, "config", "commit.gpgsign", "yes")      # any git boolean spelling counts
-        self.assertEqual(flowlib.signing_gaps(self.mine), ["user.signingkey unset"])
+        self.assertEqual(flowlib.signing_gaps(self.mine), [])  # GPG picks the key by the committer's email
 
-    def test_no_gaps_when_both_come_from_the_global_config(self):
+    def test_ssh_without_a_key_is_a_gap(self):
+        git(self.mine, "config", "commit.gpgsign", "true")
+        git(self.mine, "config", "gpg.format", "ssh")
+        self.assertEqual(flowlib.signing_gaps(self.mine), ["gpg.format is ssh but user.signingkey is unset"])
+        git(self.mine, "config", "gpg.ssh.defaultKeyCommand", "ssh-add -L")
+        self.assertEqual(flowlib.signing_gaps(self.mine), [])
+
+    def test_no_gaps_when_ssh_signing_comes_from_the_global_config(self):
         with self.gitconfig.open("a") as f:
-            f.write(f"[commit]\n\tgpgsign = true\n[user]\n\tsigningkey = {self.key}.pub\n")
+            f.write(f"[commit]\n\tgpgsign = true\n[gpg]\n\tformat = ssh\n[user]\n\tsigningkey = {self.key}.pub\n")
         self.assertEqual(flowlib.signing_gaps(self.mine), [])
 
     def test_gpgsign_false_is_a_gap(self):
@@ -103,10 +110,22 @@ class SigningTest(unittest.TestCase):
     def test_check_reports_unsigned_commits_but_never_as_pending(self):
         item, inv, printed = self.check()
         self.assertEqual(item.merge, "local")
-        self.assertIn("signing  feat/item: 1 of 2 commit(s) not signed (re-sign before --merge: "
-                      "git rebase -f --gpg-sign main in the worktree)", printed)
+        self.assertIn("signing  feat/item: 1 of 2 commit(s) not signed (re-sign before --merge, in the worktree: "
+                      "git rebase -f --rebase-merges --gpg-sign main feat/item)", printed)
         self.assertTrue(any("not merged into main" in p for p in inv["pending"]))
         self.assertFalse(any("signed" in p for p in inv["pending"]))
+
+    def test_check_counts_against_the_local_default_without_an_origin(self):
+        git(self.mine, "remote", "remove", "origin")
+        item, inv, printed = self.check()
+        self.assertIn("signing  feat/item: 1 of 2 commit(s) not signed", printed)
+        self.assertTrue(any("feat/item: 2 commit(s) not merged into main" in p for p in inv["pending"]))
+
+    def test_colour_always_does_not_hide_commits(self):
+        git(self.mine, "config", "color.ui", "always")
+        git(self.mine, "checkout", "-q", "-b", "feat/x")
+        self.commit(self.mine, "unsigned")
+        self.assertEqual(flowlib.unsigned_commits(self.mine, "main", "feat/x"), (1, 1))
 
 
 if __name__ == "__main__":

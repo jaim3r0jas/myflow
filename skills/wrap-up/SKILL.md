@@ -100,8 +100,9 @@ or `done`, or until the user says to kill it. Never answer a blocked agent's dia
   <default> (Recommended)** when the base's checkout is clean and on its default branch (`--merge`: a fast-forward;
   if it can't fast-forward, rebase the branch on the default branch in the worktree first), **Keep it** (stop, nothing
   removed), **Discard**. Pushing the default branch is the user's call, never part of this. With a `signing` line,
-  the question says how many commits are not signed and adds **Re-sign, then merge**: in the worktree, `git rebase
-  -f --gpg-sign <default>` (it re-creates every commit on the branch, signed), then `--check` again and `--merge`.
+  the question says how many commits are not signed and adds **Re-sign, then merge**: in the worktree, the command
+  the line gives (`git rebase -f --rebase-merges --gpg-sign <default> <branch>`: it re-creates every commit on the
+  branch, signed), then `--check` again and `--merge`.
   Signing may need the user's key unlocked: if the rebase fails on signing, stop and pass the error on.
 - **Something else pending**: stop and show the exact list, with a short reading of it where the note explains it.
   Ask with `AskUserQuestion` (header `Pending`): "Discard and wrap up" / "Keep it". With `cancel`: "Discard

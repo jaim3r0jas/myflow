@@ -191,9 +191,12 @@ class Item:
         for sha, subject in inv["stashes"]:
             pend(f"stash {sha[:9]} {subject}")
         inv["prs"], inv["stacked"], inv["remote"], inv["unmerged"], inv["unsigned"] = {}, [], [], [], []
+        # a base without origin (merge: local) counts commits against its own default branch
+        has_origin = sh("git", "-C", b, "show-ref", "-q", "--verify", f"refs/remotes/origin/{self.default}")[0] == 0
+        base_ref = f"refs/remotes/origin/{self.default}" if has_origin else f"refs/heads/{self.default}"
         for br in inv["branches"]:
             tip = out("git", "-C", b, "rev-parse", f"refs/heads/{br}")
-            ahead = out("git", "-C", b, "rev-list", "--count", f"origin/{self.default}..refs/heads/{br}")
+            ahead = out("git", "-C", b, "rev-list", "--count", f"{base_ref}..refs/heads/{br}")
             prs = (gh_json("pr", "list", "-R", self.gh, "--head", br, "--state", "all",
                            "--json", "number,state,url,headRefOid,isDraft") or []) if self.gh else []
             inv["prs"][br] = prs
@@ -220,10 +223,11 @@ class Item:
             elif self.merge == "local":
                 inv["unmerged"].append(br)
                 pend(f"{br}: {ahead} commit(s) not merged into {self.default} (--merge fast-forwards the base)")
-                unsigned, total = flowlib.unsigned_commits(b, self.default, f"refs/heads/{br}")
+                unsigned, total = flowlib.unsigned_commits(b, f"refs/heads/{self.default}", f"refs/heads/{br}")
                 if unsigned:   # reported, never pending: after --merge they can't be re-signed without a rewrite
-                    inv["unsigned"].append(f"{br}: {unsigned} of {total} commit(s) not signed (re-sign before "
-                                           f"--merge: git rebase -f --gpg-sign {self.default} in the worktree)")
+                    inv["unsigned"].append(f"{br}: {unsigned} of {total} commit(s) not signed (re-sign before --merge, "
+                                           f"in the worktree: git rebase -f --rebase-merges --gpg-sign "
+                                           f"{self.default} {br})")
             else:
                 upstream = out("git", "-C", b, "rev-parse", "--abbrev-ref", f"{br}@{{u}}")
                 unpushed = out("git", "-C", b, "rev-list", "--count", f"{upstream}..refs/heads/{br}") if upstream else ""

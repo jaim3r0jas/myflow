@@ -222,9 +222,8 @@ def doctor(args):
         kind = ("linked" if hub.is_linked(name) else "owned") + (" git" if hub.is_git(name) else " folder")
         print(f"    base {name}: {kind}, merge {hub.merge_mode(name) if hub.is_git(name) else '-'}, "
               f"{'writable' if hub.writable(name) else 'read-only'}")
-    for name in hub.base_names():   # a warning, not a check: signing is a preference, theflow works without it
         gaps = flowlib.signing_gaps(hub.base_path(name)) if hub.is_git(name) else []
-        if gaps:
+        if gaps:   # a warning, not a check: signing is a preference, theflow works without it
             print(f"--  base {name}: commits would not be signed ({', '.join(gaps)})")
     if "talk" in hub.config:
         print('--  flow.json "talk" is no longer read (talk items always get a tab of their own): remove it')
