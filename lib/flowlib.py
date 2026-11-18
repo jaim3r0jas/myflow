@@ -306,6 +306,30 @@ def agent_name(label):
     return name[:32].rstrip("-")
 
 
+# ---- commit signing ------------------------------------------------------------------------------------------
+
+
+def signing_gaps(path):
+    """Why commits made in a repo (or its worktrees) would not be signed, from its config alone ([] = they would).
+    Read with `git -C`, so includeIf applies. Never a test signature: it could open a passphrase window nobody sees."""
+    gaps = []
+    if out("git", "-C", str(path), "config", "--type=bool", "--get", "commit.gpgsign") != "true":
+        gaps.append("commit.gpgsign is not true")
+    if not out("git", "-C", str(path), "config", "--get", "user.signingkey"):
+        gaps.append("user.signingkey unset")
+    return gaps
+
+
+def unsigned_commits(repo, base_ref, branch):
+    """(unsigned, total) commits in base_ref..branch. Signed means the commit carries a signature header (gpgsig,
+    gpgsig-sha256), whatever its key type; not %G?, which says N for an SSH signature when
+    gpg.ssh.allowedSignersFile is unset, and would run gpg or ssh to verify."""
+    raw = out("git", "-C", str(repo), "-c", "log.showSignature=false", "log", "--pretty=raw", f"{base_ref}..{branch}")
+    commits = re.split(r"^commit ", raw, flags=re.M)[1:]       # message lines are indented: never a split
+    headers = [c.split("\n\n", 1)[0] for c in commits]
+    return sum(not re.search(r"^gpgsig(-sha256)? ", h, re.M) for h in headers), len(commits)
+
+
 # ---- processes -----------------------------------------------------------------------------------------------
 
 

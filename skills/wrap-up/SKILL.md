@@ -68,7 +68,7 @@ prints, then check again.
 
 The check prints the head, the agent's state, every PR of the item's branches, the branches (which exist on origin,
 which are already in the default branch), the herdr workspaces, Docker compose projects and processes attributed to
-the worktree by path, noise, sibling worktrees with the same ID, and then `nothing pending` or `PENDING` with one
+the worktree by path, unsigned commits (`signing`), noise, sibling worktrees with the same ID, and then `nothing pending` or `PENDING` with one
 line per reason:
 
 | Reason                                                                 | Why it matters                             |
@@ -85,6 +85,10 @@ line per reason:
 | more `claude` processes in the worktree than herdr agents              | a session is still open there              |
 
 A merged PR counts by its `headRefOid` (squash merges too); a branch already in the default branch counts as merged.
+
+Not a reason: a `signing` line (`merge: local` only), `<branch>: N of M commit(s) not signed`, for commits on a branch
+not merged yet that carry no signature. It is only reported, never blocks: before `--merge` is the last point they can
+be re-signed without rewriting the default branch (see the Merge question below).
 For a **review item** the PR is not ours; pending is only uncommitted changes, local commits on the detached HEAD,
 and an open PR with no review from the user (the draft was never posted).
 
@@ -95,7 +99,10 @@ or `done`, or until the user says to kill it. Never answer a blocked agent's dia
 - **Not merged into a `merge: local` base** (and not a cancel): ask (`AskUserQuestion`, header `Merge`): **Merge into
   <default> (Recommended)** when the base's checkout is clean and on its default branch (`--merge`: a fast-forward;
   if it can't fast-forward, rebase the branch on the default branch in the worktree first), **Keep it** (stop, nothing
-  removed), **Discard**. Pushing the default branch is the user's call, never part of this.
+  removed), **Discard**. Pushing the default branch is the user's call, never part of this. With a `signing` line,
+  the question says how many commits are not signed and adds **Re-sign, then merge**: in the worktree, `git rebase
+  -f --gpg-sign <default>` (it re-creates every commit on the branch, signed), then `--check` again and `--merge`.
+  Signing may need the user's key unlocked: if the rebase fails on signing, stop and pass the error on.
 - **Something else pending**: stop and show the exact list, with a short reading of it where the note explains it.
   Ask with `AskUserQuestion` (header `Pending`): "Discard and wrap up" / "Keep it". With `cancel`: "Discard
   everything (and close the PR?)". For a branch on origin that was never merged through a PR, offer "Discard, delete
