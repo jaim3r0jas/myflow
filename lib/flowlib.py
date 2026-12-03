@@ -122,9 +122,11 @@ class Hub:
         return hit.group(1) if hit else None
 
     def default_branch(self, name):
-        """origin's HEAD (`pull` sets it when missing), else a local main or master, else "main"."""
+        """flow.json's `default_branch` for the base (a gitflow repo whose PRs go into develop while origin's HEAD
+        is master), else origin's HEAD (`pull` sets it when missing), else a local main or master, else "main"."""
         b = str(self.base_path(name))
-        d = out("git", "-C", b, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/")
+        d = self.base_config(name).get("default_branch") \
+            or out("git", "-C", b, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/")
         if d:
             return d
         return next((d for d in ("main", "master")

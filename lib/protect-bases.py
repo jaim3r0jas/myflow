@@ -43,16 +43,25 @@ def base_of(path):
     return None
 
 
-def writable(hub, name):
-    """flow.json can open an owned base for writing ("bases": {"<name>": {"writable": true}})."""
+def base_option(hub, name, key):
+    """A base's option in flow.json ("bases": {"<name>": {"<key>": ...}}), else None."""
     try:
         with open(os.path.join(hub, "flow.json")) as f:
-            return json.load(f).get("bases", {}).get(name, {}).get("writable") is True
+            return json.load(f).get("bases", {}).get(name, {}).get(key)
     except (OSError, ValueError, AttributeError):
-        return False
+        return None
+
+
+def writable(hub, name):
+    """flow.json can open an owned base for writing ("bases": {"<name>": {"writable": true}})."""
+    return base_option(hub, name, "writable") is True
 
 
 def default_branch(base):
+    """flow.json's default_branch for the base (as flowlib reads it), else origin's HEAD, else "main"."""
+    configured = base_option(os.path.dirname(os.path.dirname(base)), os.path.basename(base), "default_branch")
+    if isinstance(configured, str) and configured:
+        return configured
     out = subprocess.run(["git", "-C", base, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
                          capture_output=True, text=True)
     return out.stdout.strip().removeprefix("origin/") or "main"

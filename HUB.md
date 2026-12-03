@@ -169,7 +169,8 @@ still starts the item but says so and names the idle ones as candidates for `wra
 Per base: `build_panes` (commands run in panes split off a new worktree workspace), `worktree_links` (untracked
 files of the base's checkout, like `.env` or local data, symlinked into every worktree), `merge` (`pr`, the default
 for a GitHub origin; `local`, the default otherwise: `wrap-up` fast-forwards the branch into the base's checkout),
-`writable` (sessions may change the base itself: default for linked bases only).
+`writable` (sessions may change the base itself: default for linked bases only), `default_branch` (the branch items
+start from and land in, when it isn't origin's HEAD: `develop` for a gitflow repo whose HEAD is `master`).
 
 Each item has a note, `items/<base>/<ITEM-ID>.md`, written by `work-on` (or backfilled by `theflow sync`):
 

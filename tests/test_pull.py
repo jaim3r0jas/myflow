@@ -164,6 +164,21 @@ class PullTest(unittest.TestCase):
         self.assertEqual(git(own, "rev-parse", "main"), sha)
         self.assertFalse((own / "junk.txt").exists())
 
+    def test_configured_default_branch_wins_over_origin_head(self):
+        git(self.upstream, "checkout", "-qb", "develop")
+        sha = commit(self.upstream, "d.txt", "on develop\n")
+        git(self.upstream, "push", "-q", "origin", "develop")
+        own = self.root / "bases" / "own"
+        git(self.tmp, "clone", "-q", str(self.origin), str(own))
+        (self.root / "flow.json").write_text('{"name": "test", "bases": {"own": {"default_branch": "develop"}}}')
+        hub = flowlib.Hub(self.root)
+        ok, msg, start = hub.pull("own")
+        self.assertTrue(ok, msg)
+        self.assertEqual(start, "develop")
+        self.assertEqual(git(own, "branch", "--show-current"), "develop")
+        self.assertEqual(git(own, "rev-parse", "develop"), sha)
+        self.assertEqual(hub.default_branch("own"), "develop")
+
     def test_writable_owned_base_is_only_fast_forwarded(self):
         own = self.root / "bases" / "own"
         git(self.tmp, "clone", "-q", str(self.origin), str(own))
