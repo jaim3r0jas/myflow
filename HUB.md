@@ -184,8 +184,6 @@ ticket: https://...                           # or pr: <url>; "none" if there is
 created: 2026-10-16
 status: active                                # wrapping during wrap-up; done | cancelled, once in done/
 claude_session: <uuid>                        # recorded by theflow sync
-opened_by: <uuid>                             # the session that ran work-on: gets the FYI when the item closes
-opened_by_pane: w8:p4                         # its herdr pane then, for reference
 mcp: <name>                                   # optional: MCP servers this item's Claude starts with (mcp/<name>.json)
 ---
 2 to 5 lines on what the item is.
@@ -237,8 +235,8 @@ alone, from the item's own session. It warns about pending work, stores a short 
 removes what the item created: Docker compose stacks started from the worktree, processes running in it, its herdr
 workspace, the worktree, its branches and stashes, the merged remote branch; then it resyncs an owned base. A talk
 item holds nothing but its tab, so its wrap-up records the outcome and closes it. Every closing is
-appended to `items/inbox.md`, sent as an FYI to the session that opened the item (note field `opened_by`) when it is
-alive and idle, and shown as a herdr notification. Never delete a worktree whose work is not merged unless the user
+appended to `items/inbox.md`, sent as an FYI to a hub session of this hub (see **herdr automation**), and shown as a
+herdr notification. Never delete a worktree whose work is not merged unless the user
 explicitly says so.
 
 ## herdr conventions
@@ -294,8 +292,12 @@ session (one without a `work:`, `talk:` or `hub:` prefix) is kept. Hub sessions 
   the hub), and `theflow sync` sends it one command, `/rename <session name>`, when it is idle and its session lacks
   its item's name. It never sends work instructions, never answers an agent's approval, question or startup dialog for
   the user, and never closes a tab, pane or workspace it didn't create, except through `wrap-up`.
-- An item's closing reaches the session that opened it as one FYI prompt, only when that session is alive and idle.
-  The hub acknowledges it in one line and does nothing else; the durable record is `items/inbox.md`.
+- An item's closing reaches its hub as one FYI prompt, whichever session opened the item: the first hub session
+  of this hub that is idle and not focused by the user (a prompt into the focused pane would submit what they are
+  typing), trying the item's base hub tab (`hub:<base>`) first, then the hub root's sessions by tab. None when a hub
+  session ran the teardown (its wrap-up reply is the report). When no hub session is free, nobody is prompted: the
+  closing waits in `items/inbox.md` and the next hub session's welcome shows it (`Closed:`). The hub acknowledges an
+  FYI in one line and does nothing else; the durable record is `items/inbox.md`.
 - `theflow sync` trusts a folder for Claude before starting a session there, so no trust dialog stops it. If an agent
   still waits on a startup dialog (`agent_not_ready`), that is the user's to answer: say so and name the workspace,
   then `herdr agent wait <name> --until idle --until done --timeout 300000` and send the kickoff.

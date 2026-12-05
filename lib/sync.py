@@ -189,6 +189,24 @@ class Sync:
         return bool(tab) and pane["tab_id"] == tab["tab_id"] and pane.get("cwd") in where \
             and not (tab.get("label") or "").startswith((self.p["work"], self.p["talk"]))
 
+    def hub_sessions(self, bases=()):
+        """This hub's Claude sessions (panes from pane list), in the order an item's closing is offered to them: the
+        one in the first tab of each base's workspace (hub:<base>), in the order of bases, then those at the hub root
+        by position (workspace, tab, pane). An agent with a name is an item's, never a hub session."""
+        claude = [p for p in self.panes if p.get("agent") == "claude" and not p.get("name")]
+        found = []
+        for base in bases:
+            ws = self.find_base_workspace(base, self.hub.base_path(base))[0] if base in self.hub.base_names() else None
+            if ws:
+                found += [p for p in claude if self.is_base_hub_tab(p, ws, base)]
+        ws_pos = {w["workspace_id"]: i for i, w in enumerate(self.workspaces)}
+        number = {t["tab_id"]: t.get("number") or 0 for t in self.tabs}
+        pane_pos = {p["pane_id"]: i for i, p in enumerate(self.panes)}
+        found += sorted((p for p in claude if p.get("cwd") == str(self.root)),
+                        key=lambda p: (ws_pos.get(p["workspace_id"], len(ws_pos)), number.get(p["tab_id"], 0),
+                                       pane_pos[p["pane_id"]]))
+        return found
+
     def base_workspace(self, name, path, label):
         """(workspace id, worktrees) of a base, its workspace opened if missing (not under --status)."""
         ws, trees = self.find_base_workspace(name, path)

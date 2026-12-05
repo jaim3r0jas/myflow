@@ -28,7 +28,7 @@ base:web
   checks `gh`.
 - **Guard rails**: bases the hub owns are read-only (a PreToolUse hook blocks edits and branch changes there), every
   item has a note with its plan and outcome, a WIP limit and idle flags keep the number of open streams honest,
-  closings are logged to an inbox and sent back to the session that opened the item.
+  closings are logged to an inbox and sent to a free hub session of the hub.
 
 ## Concepts
 

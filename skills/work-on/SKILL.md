@@ -158,9 +158,8 @@ opens gets the base's `build_panes` (it also links the base's `worktree_links` i
 
 Write the item note `items/<base>/<ITEM-ID>.md` (format in the hub rules): `item`, `repo` (the base), `branch`,
 `label`, `agent`, `ticket` (or the field the hub's **Tickets** section names) or `pr` (URL) if there is one,
-`created` = today, `status: active`, `opened_by` and `opened_by_pane` (`echo "$CLAUDE_CODE_SESSION_ID
-$HERDR_PANE_ID"`: when the item wraps itself up, the teardown sends this session an FYI with the outcome, if it is
-still alive and idle), then 2 to 5 lines on what the item is. Add `mcp: <name>` only when the item needs one of the
+`created` = today, `status: active`, then 2 to 5 lines on what the item is (no `opened_by`: when the item closes, the
+teardown tells a hub session of this hub, whichever opened it). Add `mcp: <name>` only when the item needs one of the
 hub's on-demand MCP configs (`mcp/<name>.json`), as the hub's rules say.
 
 Inside herdr, open the workspace and start Claude in it:

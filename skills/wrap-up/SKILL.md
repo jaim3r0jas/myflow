@@ -1,6 +1,6 @@
 ---
 name: wrap-up
-description: Wrap up a theflow item when it is done (merged) or cancelled - the counterpart of work-on. Read as a sentence - "/wrap-up <item>" or "/wrap-up <item> cancel"; inside an item's own session, "/wrap-up" alone wraps up that item (the session closes itself at the end). <item> is an item ID, a short name, a branch, a PR (URL or #number) or a worktree path. Checks for pending work and warns before anything is lost, offers to merge a local-merge base's branch, stores the outcome and lessons, then `theflow teardown` removes everything the item created - Docker stacks started from the worktree, processes running in it, its herdr workspace, the git worktree and folder, its local (and merged remote) branches, its stashes - resyncs the base and reports the closing to items/inbox.md and to the session that opened the item. Use when the user says "wrap up", "remove", "clean up", "close", "finish", "we're done with" or "cancel" an item.
+description: Wrap up a theflow item when it is done (merged) or cancelled - the counterpart of work-on. Read as a sentence - "/wrap-up <item>" or "/wrap-up <item> cancel"; inside an item's own session, "/wrap-up" alone wraps up that item (the session closes itself at the end). <item> is an item ID, a short name, a branch, a PR (URL or #number) or a worktree path. Checks for pending work and warns before anything is lost, offers to merge a local-merge base's branch, stores the outcome and lessons, then `theflow teardown` removes everything the item created - Docker stacks started from the worktree, processes running in it, its herdr workspace, the git worktree and folder, its local (and merged remote) branches, its stashes - resyncs the base and reports the closing to items/inbox.md and to a hub session of this hub. Use when the user says "wrap up", "remove", "clean up", "close", "finish", "we're done with" or "cancel" an item.
 ---
 
 # Wrap up an item
@@ -170,8 +170,8 @@ open PR and delete its branch), `--drop-stash <sha>` (repeatable), `--cancelled`
 cd "$(theflow root)" && theflow teardown --detach <base>/<ITEM-ID> [options]
 ```
 
-Then reply in at most 3 lines (the outcome, that the closing goes to `items/inbox.md` and to the session that opened
-the item, and the log path it printed) and **stop**: no more tool calls. The teardown waits until this session is
+Then reply in at most 3 lines (the outcome, that the closing goes to `items/inbox.md` and to a hub session of
+this hub, and the log path it printed) and **stop**: no more tool calls. The teardown waits until this session is
 idle, then closes its workspace, which ends it.
 
 A **talk item** has no worktree, so `--check` always finds nothing pending and the teardown only closes its agent's
@@ -197,10 +197,12 @@ the agent is working or blocked (other than the self-mode session), or the note 
    fast-forwarded from origin, and one that cannot be (diverged, local changes in the way) is a line in the log, not
    something left behind.
 9. Verifies that nothing is left and reports: a `Teardown ...` line in the note, `status: done|cancelled` and the
-   note moved to `items/<base>/done/`; an entry in `items/inbox.md`; an FYI prompt to the session that opened the
-   item when it is alive, idle and not the one running this; a herdr notification. A failed teardown keeps the note
-   in place with `status: wrapping`, and `theflow status` flags it. A detached run logs to
-   `items/.logs/<base>-<ITEM-ID>-teardown.log`.
+   note moved to `items/<base>/done/`; an entry in `items/inbox.md`; an FYI prompt to a hub session of this hub,
+   whichever session opened the item (`hub:<base>` of the item's base first, then the hub root's; the first
+   that is idle and not focused; none when a hub session runs the teardown, nor when none is free: then the closing
+   waits in `items/inbox.md` for the next welcome); a herdr notification, which says when no hub session was told.
+   A failed teardown keeps the note in place with `status: wrapping`, and `theflow status` flags it. A detached run
+   logs to `items/.logs/<base>-<ITEM-ID>-teardown.log`.
 
 ## 5. Report (hub mode)
 

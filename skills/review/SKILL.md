@@ -124,8 +124,6 @@ author: <login>
 reviewed: <headRefOid>               # the head the review started from
 created: 2026-10-16
 status: active
-opened_by: <uuid>                    # this session's $CLAUDE_CODE_SESSION_ID
-opened_by_pane: w8:p4                # this session's $HERDR_PANE_ID, for reference
 ---
 Review of #1519 "<title>" by <login>.
 ```

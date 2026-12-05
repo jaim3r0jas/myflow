@@ -17,8 +17,9 @@ Options for --run and --detach (each one only on the user's yes):
 
 It refuses when the check finds pending work and --discard is missing, and when the item's agent is working or
 blocked (except the session --detach waits for). The note's Outcome must already be written. After verifying, it
-moves the note to items/<base>/done/, appends the closing to items/inbox.md, nudges the session that opened the
-item (note field opened_by) if it is alive and idle, and shows a herdr notification. A failed teardown leaves the
+moves the note to items/<base>/done/, appends the closing to items/inbox.md, sends an FYI to a hub session of this
+hub (hub:<base> of the item's base first, then the hub root's; the first idle one the user has not focused; none when a
+hub session runs the teardown, whose reply is the report), and shows a herdr notification. A failed teardown leaves the
 note in place with status: wrapping, and reports what is left. Log of a --detach run:
 items/.logs/<base>-<ITEM-ID>-teardown.log.
 
@@ -36,6 +37,7 @@ import time
 from pathlib import Path
 
 import flowlib
+import sync
 from flowlib import out, read_note, set_note_field, sh
 
 EDITORS = ("Code Helper", "Cursor", "idea", "intellij", "Electron", "Code")
@@ -110,6 +112,7 @@ class Item:
         self.merge = hub.merge_mode(base) if (hub.bases / base).exists() else "pr"
         self.default = hub.default_branch(base) if (hub.bases / base).exists() else "main"
         self.noise = tuple(hub.config["noise"])
+        self.focus_before = None   # the pane the user had focused before the teardown closed anything
 
     # ---- inventory ---------------------------------------------------------------------------------------------
 
@@ -307,6 +310,8 @@ class Item:
             return self.finish(by, opts, [], [f"note status is {self.meta.get('status')}: nothing removed"])
         if self_pane and not self.wait_for_self(self_pane):
             return self.finish(by, opts, [], [f"its session stayed busy for {SELF_WAIT_S // 60} min: nothing removed"])
+        panes = (self.hub.herdr_try("pane", "list")[0] or {}).get("panes", [])
+        self.focus_before = next((p["pane_id"] for p in panes if p.get("focused")), None)
         if self.talk:
             return self.run_talk(opts, by, self_pane)
         inv = self.inventory()
@@ -509,27 +514,51 @@ class Item:
             f.write(entry)
         print(entry.strip())
         summary = f"{verdict}; " + ("teardown clean" if not left else f"{len(left)} thing(s) left")
-        self.nudge(by, verdict, outcome if removed else "", teardown, sib)
+        fyi, detail = self.nudge(by, verdict, outcome if removed else "", teardown, sib)
+        if fyi == "sent":
+            print(f"FYI sent to {detail}")
+        elif fyi != "self":
+            print(f"FYI not sent: {detail}; the closing waits in items/inbox.md for the next hub session's welcome")
+            summary += f"; FYI not sent ({detail}): see items/inbox.md"
         self.hub.herdr_try("notification", "show", f"{self.hub.config['name']}: {self.label} {verdict}",
                            "--body", summary, "--sound", "done" if not left else "request")
         return 0 if removed and not left else 1
 
     def nudge(self, by, verdict, outcome, teardown, sib):
-        """FYI to the session that opened the item, only if it is alive, idle, and not the one running this."""
-        opener = self.meta.get("opened_by")
-        if not opener or opener == os.environ.get("CLAUDE_CODE_SESSION_ID"):
-            return
-        agents = (self.hub.herdr_try("agent", "list")[0] or {}).get("agents", [])
-        hub = next((a for a in agents if (a.get("agent_session") or {}).get("value") == opener), None)
-        if not hub or hub.get("agent_status") not in ("idle", "done"):
-            return
+        """FYI to a hub session of this hub, whichever session opened the item: the first of Sync.hub_sessions
+        (hub:<base> of the item's base, then the hub root's) that is idle and not focused by the user, since a prompt
+        into the focused pane would submit whatever they are typing there. A pane focused now only because the
+        teardown closed the one focused before (herdr moved the focus by itself) does not count as focused.
+        Returns (what, detail): ("sent", the session told), ("self", "") when the teardown runs in a hub session of
+        this hub (its wrap-up reply is the report), ("none" or "error", why) when nobody was told."""
+        if not self.hub.herdr_running():
+            return "error", "herdr not running"
+        try:
+            s = sync.Sync(self.hub)
+            hubs = s.hub_sessions([self.repo])
+            me, my_pane = os.environ.get("CLAUDE_CODE_SESSION_ID"), os.environ.get("HERDR_PANE_ID")
+            mine = next((p for p in s.panes if p["pane_id"] == my_pane
+                         or (me and (p.get("agent_session") or {}).get("value") == me)), None)
+            if mine and mine.get("agent") == "claude" and not mine.get("name") \
+                    and mine["pane_id"] in {p["pane_id"] for p in s.hub_sessions(self.hub.base_names())}:
+                return "self", ""   # any hub session of this hub, whichever base's
+        except (SystemExit, Exception) as e:   # herdr answered with an error or with something unexpected
+            return "error", f"herdr: {str(e)[:120] or type(e).__name__}"
+        moved = self.focus_before and all(p["pane_id"] != self.focus_before for p in s.panes)
         outcome = " ".join(outcome.split())[:600] or "(none)"
-        text = (f"[theflow FYI from teardown] {self.label} ({self.repo}/{self.item}), which this session opened, "
+        text = (f"[theflow FYI from teardown] {self.label} ({self.repo}/{self.item}), an item of this hub, "
                 f"was wrapped up by {'its own session' if by == 'self' else 'another session'}: {verdict}. "
                 f"Outcome: {outcome} {teardown}"
                 + (f" Still open with the same ID: {', '.join(sib)}." if sib else "")
                 + " No action needed: acknowledge in one line and do not run any tools.")
-        self.hub.herdr_try("agent", "prompt", hub["pane_id"], text)
+        for p in hubs:
+            if p.get("agent_status") not in ("idle", "done") or p["pane_id"] == self.focus_before \
+                    or (p.get("focused") and not moved):
+                continue
+            if self.hub.herdr_try("agent", "prompt", p["pane_id"], text)[1] is None:
+                tab = next((t.get("label") for t in s.tabs if t["tab_id"] == p["tab_id"]), None)
+                return "sent", f"{tab or 'hub session'} ({p['pane_id']})"
+        return "none", "no hub session free (idle, not focused)" if hubs else "no hub session open"
 
 
 def parse(argv):
