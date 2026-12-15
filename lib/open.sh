@@ -7,6 +7,12 @@ LIB=$(cd "$(dirname "$0")" && pwd -P)
 eval "$(python3 "$LIB/admin.py" env)"
 cd "$FLOW_HUB"
 
+# In Herdr.app there is nothing to start or attach: herdr-core keeps the terminals, and the window is open already.
+# Whether the core lost them (a reboot) can't be told from here, so every item without a running Claude is resumed.
+if [ "$DRIVER" = app ]; then
+  exec python3 "$LIB/sync.py" --resume
+fi
+
 # `herdr status server` exits 0 even when the server is down: read its status line instead.
 running() { "${HERDR[@]}" status server 2>/dev/null | grep -q '^status: running'; }
 

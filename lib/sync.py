@@ -35,7 +35,7 @@ Workspaces are matched by path, never by label. Nothing is ever closed, so this 
                       the last line counts the active items against wip_limit.
   --mark-seen         with --status: mark those closings as seen (the SessionStart hook does this, so each new
                       hub session shows them once).
-  --hub-tab           only name the tab of the current pane ($HERDR_PANE_ID) in the hub: hub:<random slug> if it
+  --hub-tab           only name the tab of the current pane ($HERDR_PANE_ID, in Herdr.app $HC_TERMINAL_ID) in the hub: hub:<random slug> if it
                       still has its default number, then print its label (the SessionStart hook's session title).
   --hub-tab --base B  the same for the first tab of base B's workspace (hub:B); prints nothing when the pane is not
                       in that tab at the base's folder (a later tab, a talk tab, another workspace).
@@ -504,7 +504,7 @@ class Sync:
             meta["claude_session"] = sid
         flag = "--resume" if self.hub.has_transcript(sid) else "--session-id"
         home = self.hub.config["claude_home"]
-        if home and Path(os.path.expanduser(home)).resolve() != Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")).expanduser().resolve():
+        if home and self.hub.driver == "herdr" and Path(os.path.expanduser(home)).resolve() != Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")).expanduser().resolve():
             print(f"!   this herdr server was not started with the hub's Claude home ({home}): {name} would run "
                   "with another one. Stop the server and reopen it with `theflow open`")
             return
@@ -607,11 +607,12 @@ def main():
         sys.exit("usage: theflow sync --start <base>/<ITEM-ID>")
     hub = flowlib.Hub()
     if not hub.herdr_running():
-        sys.exit("herdr is not running; open it with `theflow open`")
+        sys.exit("herdr-core (Herdr.app) is not reachable: check `hc server status`" if hub.driver == "app"
+                 else "herdr is not running; open it with `theflow open`")
     if "--hub-tab" in args:
         base = args[args.index("--base") + 1] if "--base" in args[:-1] else None
         sync = Sync(hub)
-        pane = next((p for p in sync.panes if p["pane_id"] == os.environ.get("HERDR_PANE_ID")), None)
+        pane = next((p for p in sync.panes if p["pane_id"] == hub.my_pane()), None)
         if not pane:
             return
         if base:

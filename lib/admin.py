@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import flowlib
+import hcapp
 from flowlib import FLOW, Hub
 
 SKILLS = ["work-on", "wrap-up", "review"]
@@ -179,18 +180,22 @@ def doctor(args):
         ok &= bool(good)
         print(f"{'ok ' if good else 'NO '} {text}" + ("" if good or not fix else f"  -> {fix}"))
 
+    root = flowlib.find_root()
+    hub = Hub(root) if root else None
+    app = bool(hub) and hub.driver == "app"
     for tool, why in (("git", ""), ("herdr", "https://herdr.dev"), ("claude", "Claude Code"), ("gh", "GitHub CLI"),
                       ("jq", ""), ("lsof", "")):
-        check(shutil.which(tool), f"{tool} on PATH", why)
+        if not (app and tool == "herdr"):
+            check(shutil.which(tool), f"{tool} on PATH", why)
+    if app:
+        check(Path(hcapp.hc_path()).exists(), f"hc at {hcapp.hc_path()}", "herdr-core, Herdr.app's terminals")
     if not shutil.which("docker"):
         print("--  docker not on PATH (optional: only for items that start compose stacks)")
     check(sys.version_info >= (3, 9), f"python {sys.version.split()[0]} (3.9+)")
     check(shutil.which("theflow"), "theflow on PATH", "theflow install")
-    root = flowlib.find_root()
     check(root, f"inside a hub ({root})" if root else "inside a hub", "cd into one, or theflow init <dir>")
     if not root:
         sys.exit(1)
-    hub = Hub(root)
     home = hub.claude_home
     for name in SKILLS:
         link = home / "skills" / name
@@ -216,8 +221,12 @@ def doctor(args):
                                       if FLOW.is_relative_to(Path.home()) else set())
     check(claude_md.exists() and any(i in claude_md.read_text() for i in imports), "CLAUDE.md imports theflow's HUB.md",
           f"add the line @{FLOW}/HUB.md")
-    check(hub.herdr_running(), f"herdr server running{' (session ' + hub.config['herdr_session'] + ')' if hub.config['herdr_session'] else ''}",
-          "theflow open")
+    if hub.driver == "app":
+        check(hub.herdr_running(), "herdr-core running (driving Herdr.app: this runs in one of its terminals, or "
+              "flow.json sets driver app)", "hc server status")
+    else:
+        check(hub.herdr_running(), f"herdr server running{' (session ' + hub.config['herdr_session'] + ')' if hub.config['herdr_session'] else ''}",
+              "theflow open")
     for name in hub.base_names():
         kind = ("linked" if hub.is_linked(name) else "owned") + (" git" if hub.is_git(name) else " folder")
         print(f"    base {name}: {kind}, merge {hub.merge_mode(name) if hub.is_git(name) else '-'}, "
@@ -241,6 +250,19 @@ def env(args):
     for k, v in exports.items():
         print(f"export {k}={json.dumps(v)}")
     print(f"HERDR=({' '.join(json.dumps(a) for a in hub.herdr_cmd)})")
+    print(f"DRIVER={hub.driver}")
+
+
+def herdr(args):
+    """theflow herdr <herdr args>: a herdr command through the hub's driver, for the skills (`agent prompt|wait|
+    read|get|focus`). With herdr it is herdr itself; in Herdr.app, lib/hcapp.py's answer as JSON (a read: its text)."""
+    hub = Hub()
+    if hub.driver == "herdr":
+        os.execvp(hub.herdr_cmd[0], [*hub.herdr_cmd, *args])
+    res, err = hub.herdr_try(*args)
+    if err:
+        sys.exit(f"theflow herdr {' '.join(args[:2])}: {err}")
+    print(res["text"] if isinstance(res, dict) and isinstance(res.get("text"), str) else json.dumps(res, indent=2))
 
 
 def main():
@@ -255,6 +277,8 @@ def main():
         print(Hub().root)
     elif cmd == "env":
         env(args)
+    elif cmd == "herdr":
+        herdr(args)
     elif cmd == "repo":   # theflow repo <base>: owner/repo of its GitHub origin
         hub = Hub()
         repo = hub.github_repo(args[0]) if args else None

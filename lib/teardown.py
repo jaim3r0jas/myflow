@@ -536,7 +536,7 @@ class Item:
         try:
             s = sync.Sync(self.hub)
             hubs = s.hub_sessions([self.repo])
-            me, my_pane = os.environ.get("CLAUDE_CODE_SESSION_ID"), os.environ.get("HERDR_PANE_ID")
+            me, my_pane = os.environ.get("CLAUDE_CODE_SESSION_ID"), self.hub.my_pane()
             mine = next((p for p in s.panes if p["pane_id"] == my_pane
                          or (me and (p.get("agent_session") or {}).get("value") == me)), None)
             if mine and mine.get("agent") == "claude" and not mine.get("name") \
@@ -589,7 +589,7 @@ def detach(item, argv):
     logs = item.hub.logs
     logs.mkdir(parents=True, exist_ok=True)
     log = logs / f"{item.repo}-{item.item}-teardown.log"
-    pane = os.environ.get("HERDR_PANE_ID")
+    pane = item.hub.my_pane()
     if os.fork():
         print(f"teardown of {item.repo}/{item.item} starts once this session's turn ends "
               f"(log {log.relative_to(item.hub.root)})")

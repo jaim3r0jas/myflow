@@ -45,7 +45,8 @@ The full rules every hub session follows are in [HUB.md](HUB.md).
 
 ## Requirements
 
-macOS or Linux with `git`, `python3` (3.9+), [herdr](https://herdr.dev), [Claude Code](https://claude.com/claude-code),
+macOS or Linux with `git`, `python3` (3.9+), [herdr](https://herdr.dev) (or Herdr.app and its herdr-core, `hc`: see
+**Herdr.app** in [HUB.md](HUB.md)), [Claude Code](https://claude.com/claude-code),
 `jq` and `lsof`; [`gh`](https://cli.github.com) for bases on GitHub (PRs and reviews); `docker` only if your items
 start compose stacks.
 
@@ -105,6 +106,7 @@ theflow review-corpus <out.jsonl>          your past review comments, to learn y
 {
   "name": "work-hub",
   "herdr_session": "",
+  "driver": "auto",
   "claude_home": "",
   "remote_control_prefix": "",
   "wip_limit": 6,
@@ -119,7 +121,8 @@ theflow review-corpus <out.jsonl>          your past review comments, to learn y
 }
 ```
 
-Everything but `name` is optional. Per base: `build_panes` run in panes next to each new worktree, `worktree_links`
+Everything but `name` is optional. `driver` picks what theflow drives: `herdr` (the herdr server), `app` (Herdr.app,
+over herdr-core) or `auto` (Herdr.app when theflow runs in one of its terminals, else herdr). Per base: `build_panes` run in panes next to each new worktree, `worktree_links`
 are untracked files of the base (`.env`, local data) symlinked into every worktree, `merge` is `pr` (default for a
 GitHub origin) or `local`, `writable` lets sessions change the base itself (default: linked folders only).
 

@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+os.environ.pop("HC_TERMINAL_ID", None)   # these drive herdr, even when the suite runs in a Herdr.app terminal
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import teardown   # noqa: E402
 from test_hub_tabs import Fixture   # noqa: E402

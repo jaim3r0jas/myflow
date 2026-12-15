@@ -9,7 +9,12 @@ Two kinds of session are hub sessions: they dispatch work, never do it.
   folder above the hub, like ~/Personal, so outside herdr a base folder is never a hub). Its tab becomes hub:<base>.
   A request that names no base is for that base.
 The session takes the tab's name as its title (hub:<name> when the user named the tab otherwise), so several hubs
-are told apart. Outside herdr it is just "hub".
+are told apart. Outside herdr it is just "hub". Herdr.app counts as herdr here (its tabs, $HC_TERMINAL_ID).
+
+In a Herdr.app terminal, every session (hub or not, any folder: a talk item can run in a linked base far from the
+hub) also labels its terminal theflow.session=<its session id>: herdr-core can't tell which Claude session runs in a
+terminal, and theflow sync adopts and resumes items by it. After /clear (the same Claude, a new session id) an agent
+name given to the session before keeps applying (theflow.agent_for follows).
 """
 import json
 import os
@@ -18,8 +23,24 @@ import sys
 from pathlib import Path
 
 import flowlib
+import hcapp
 
 SYNC = Path(__file__).resolve().parent / "sync.py"
+
+
+def label_terminal(session_id, source=None, rpc=None):
+    """In a Herdr.app terminal: theflow.session=<session id> on it, for theflow sync to find the session. On /clear,
+    the agent name the cleared session had moves to the new id (a name given to another session stays stale)."""
+    terminal = os.environ.get("HC_TERMINAL_ID")
+    if not terminal or not session_id or os.environ.get("HERDR_PANE_ID"):
+        return
+    rpc = rpc or hcapp.hc_rpc
+    labels = {"theflow.session": session_id}
+    if source == "clear":
+        old = ((rpc("terminal.get", {"terminal": terminal}, timeout=3)[0] or {}).get("labels") or {})
+        if old.get("theflow.agent_for") and old.get("theflow.agent_for") == old.get("theflow.session"):
+            labels["theflow.agent_for"] = session_id
+    rpc("terminal.label", {"terminal": terminal, "labels": labels}, timeout=3)
 
 
 def main():
@@ -27,6 +48,7 @@ def main():
         event = json.load(sys.stdin)
     except ValueError:
         event = {}
+    label_terminal(event.get("session_id"), event.get("source"))
     cwd = Path(event.get("cwd") or os.getcwd()).resolve()
     root = flowlib.find_root(cwd)
     if not root:
@@ -35,10 +57,10 @@ def main():
     base = None
     if root != cwd:   # only a base's folder, inside herdr, can still be a hub session
         base = next((name for name in hub.base_names() if hub.base_path(name) == cwd), None)
-        if not base or not os.environ.get("HERDR_PANE_ID"):
+        if not base or not hub.my_pane():
             return
     herdr = hub.herdr_running()
-    in_herdr = herdr and bool(os.environ.get("HERDR_PANE_ID"))
+    in_herdr = herdr and bool(hub.my_pane())
     if base and not in_herdr:
         return
     run = lambda *a: subprocess.run([sys.executable, str(SYNC), *a], capture_output=True, text=True, cwd=root)

@@ -70,7 +70,7 @@ Bases:  api, web                      (several: on api,web)
 Active (3, limit 6): retry-sync (blocked), dark-mode (working), docs-fix (idle 9d)
 Closed: export-csv (self, done)
 
-Jump to an item's session with `herdr agent focus <short-name>`, or alt+1..9 in the sidebar's agent panel.
+Jump to an item's session with `theflow herdr agent focus <short-name>`, or alt+1..9 in the sidebar's agent panel.
 ```
 
 How to handle `/work-on <what> on <base>` (details in the skill):
@@ -87,7 +87,7 @@ How to handle `/work-on <what> on <base>` (details in the skill):
 
 ### Kickoff prompt (every new item)
 
-Inside herdr, `work-on` sends it to the item's agent (`herdr agent prompt <short-name> "<kickoff>"`, no `--wait`)
+Inside herdr, `work-on` sends it to the item's agent (`theflow herdr agent prompt <short-name> "<kickoff>"`, no `--wait`)
 and also shows it in its reply, in its own fenced code block, as a fallback. Outside herdr, end the reply with it,
 ready to paste into a new `claude` session in the worktree. One prompt per worktree; for a multi-base item, each
 names the sibling worktrees too. It must stand alone (the new session has none of the hub's context) and include:
@@ -152,6 +152,7 @@ still starts the item but says so and names the idle ones as candidates for `wra
 {
   "name": "work-hub",                  // the hub workspace's label
   "herdr_session": "",                 // a named herdr session ("" = the default one)
+  "driver": "auto",                    // herdr | app (Herdr.app) | auto: app inside a Herdr.app terminal
   "claude_home": "",                   // CLAUDE_CONFIG_DIR for the hub's sessions ("" = ~/.claude)
   "remote_control_prefix": "",         // prefix of unnamed Remote Control sessions under `theflow open`
   "wip_limit": 6, "stale_days": 7,
@@ -286,7 +287,7 @@ session (one without a `work:`, `talk:` or `hub:` prefix) is kept. Hub sessions 
 
 ## herdr automation
 
-- The hub targets agents only by name (`herdr agent get|focus|prompt|read|wait <name>`), never by focus or pane
+- The hub targets agents only by name (`theflow herdr agent get|focus|prompt|read|wait <name>`), never by focus or pane
   order. Names drop when Claude exits; `theflow sync` puts them back.
 - The hub prompts an item's agent for two things, the kickoff (`work-on`) and the outcome summary (`wrap-up` from
   the hub), and `theflow sync` sends it one command, `/rename <session name>`, when it is idle and its session lacks
@@ -300,9 +301,32 @@ session (one without a `work:`, `talk:` or `hub:` prefix) is kept. Hub sessions 
   FYI in one line and does nothing else; the durable record is `items/inbox.md`.
 - `theflow sync` trusts a folder for Claude before starting a session there, so no trust dialog stops it. If an agent
   still waits on a startup dialog (`agent_not_ready`), that is the user's to answer: say so and name the workspace,
-  then `herdr agent wait <name> --until idle --until done --timeout 300000` and send the kickoff.
+  then `theflow herdr agent wait <name> --until idle --until done --timeout 300000` and send the kickoff.
 - `wrap-up` from the hub refuses while the item's agent is `working` or `blocked`; an item wrapping itself up hands
   the teardown to a detached `theflow teardown --detach`, which waits for its turn to end.
+
+## Herdr.app
+
+theflow also drives Herdr.app, herdr's window, when it runs in one of its terminals (`$HC_TERMINAL_ID` set, no
+`$HERDR_PANE_ID`), or always with `"driver": "app"` in `flow.json` (`"herdr"` forces the herdr server). Herdr.app
+runs no herdr server: its terminals live in herdr-core (`hc`), and the window shows the layout the core keeps for it.
+`lib/hcapp.py` answers the herdr commands theflow sends there, so the conventions above hold with these differences:
+
+- A workspace is a **space**, a tab a tab, a pane a terminal (its id is the terminal's address, `t4`). Spaces are
+  flat: an item's space sits beside its base's, not under it.
+- An agent's name is the terminal's `theflow.agent` label, and its Claude session id the `theflow.session` label,
+  which the SessionStart hook sets in every Herdr.app session; sync adopts by them. A name counts only while the
+  terminal runs the session it was given to (`theflow.agent_for`; the hook carries it over a /clear), so a later
+  Claude in the same terminal is never taken for the item's agent.
+- `theflow open` only runs `theflow sync --resume`: there is no server to start, herdr-core keeps the terminals when
+  the window closes, and every item whose Claude isn't running (after a reboot) is resumed.
+- No notifications and no focus over hc: a closing is in `items/inbox.md` and the FYI, and `theflow herdr agent
+  focus <name>` says which space and tab to open. `hc send` holds a prompt while someone types in that terminal.
+- Closing a space ends only its terminals that work inside its folder: a session that sits in an item's space but
+  works elsewhere (a hub session) stays, and teardown reports the space as left.
+- The window may run on another machine than theflow (it reaches the core over ssh). Creating and naming spaces and
+  tabs writes the core's `herdr-app` layout document, version-checked; build panes join their tab by the window's
+  documented `herdr.space`/`herdr.tab` labels.
 
 ## Housekeeping
 

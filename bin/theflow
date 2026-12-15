@@ -11,7 +11,7 @@ theflow <command> [args]          (run inside a hub: a folder with flow.json, or
   init <dir> [--name N]           create a hub (bases/, work/, items/, flow.json, CLAUDE.md, hooks) and install
   install                         link the skills, the base guard and the status line into this hub's Claude home
   doctor                          check what the hub needs
-  open [herdr args]               start or attach the hub's herdr session, mirrored and resumed
+  open [herdr args]               start or attach the hub's herdr session, mirrored and resumed (in Herdr.app: sync)
   sync [--start B/ID] [--resume]  mirror bases and items into herdr; start or resume an item's Claude
   status [--mark-seen]            every item with its agent state, idle and stuck ones, closings, the WIP count
   teardown --check|--run|--detach B/ID [opts]   inventory or remove an item (wrap-up's mechanical half)
@@ -21,6 +21,7 @@ theflow <command> [args]          (run inside a hub: a folder with flow.json, or
   pull <base>                     its default branch up to date with origin (fast-forward only when linked)
   trust <dir>                     accept Claude's folder trust for a folder ahead of time
   root                            the hub's folder
+  herdr <args>                    a herdr command through the hub's driver (herdr, or Herdr.app over herdr-core)
   hook session-start|protect-bases              the Claude hooks
   review-corpus <out.jsonl> [--since DATE]      your past review comments, to learn a review style
 USAGE
@@ -28,7 +29,7 @@ USAGE
 
 cmd=${1:-help}; [ $# -gt 0 ] && shift
 case $cmd in
-  init|install|doctor|root|env|repo|pull|trust) exec python3 "$LIB/admin.py" "$cmd" "$@" ;;
+  init|install|doctor|root|env|repo|pull|trust|herdr) exec python3 "$LIB/admin.py" "$cmd" "$@" ;;
   open) exec "$LIB/open.sh" "$@" ;;
   sync) exec python3 "$LIB/sync.py" "$@" ;;
   status) exec python3 "$LIB/sync.py" --status "$@" ;;

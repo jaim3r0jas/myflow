@@ -18,12 +18,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+import hcapp
+
 FLOW = Path(__file__).resolve().parent.parent       # the theflow checkout
 CONFIG_NAME = "flow.json"
 
 DEFAULTS = {
     "name": "hub",                 # label of the hub's own herdr workspace
     "herdr_session": "",           # herdr session to use ("" = herdr's default one)
+    "driver": "auto",              # herdr (the herdr server), app (Herdr.app over herdr-core), auto (see Hub.driver)
     "claude_home": "",             # Claude config dir for this hub's sessions ("" = $CLAUDE_CONFIG_DIR or ~/.claude)
     "remote_control_prefix": "",   # name prefix of unnamed Remote Control sessions started under `theflow open`
     "wip_limit": 6,                # active items one person can review properly; work-on warns above it
@@ -184,8 +187,31 @@ class Hub:
 
     # ---- herdr -------------------------------------------------------------------------------------------------
 
+    @property
+    def driver(self):
+        """What theflow drives: "herdr" (the herdr server and its TUI) or "app" (Herdr.app's window, over herdr-core;
+        lib/hcapp.py answers herdr's commands there). flow.json's driver, or with "auto" the one this process runs
+        in: a Herdr.app terminal has $HC_TERMINAL_ID and no $HERDR_PANE_ID; anything else (a herdr pane, a plain
+        terminal, ssh) gets herdr."""
+        d = self.config.get("driver") or "auto"
+        if d == "auto":
+            return "app" if os.environ.get("HC_TERMINAL_ID") and not os.environ.get("HERDR_PANE_ID") else "herdr"
+        return d
+
+    @property
+    def app(self):
+        if not hasattr(self, "_app"):
+            self._app = hcapp.App(claude_home=str(self.claude_home) if self.config["claude_home"] else "")
+        return self._app
+
+    def my_pane(self):
+        """The pane this process runs in, as the driver names it (herdr's pane id, or Herdr.app's terminal address)."""
+        return os.environ.get("HC_TERMINAL_ID" if self.driver == "app" else "HERDR_PANE_ID") or None
+
     def herdr_running(self):
         """`herdr status server` exits 0 even when the server is down: read its status line instead."""
+        if self.driver == "app":
+            return self.app.running()
         res = subprocess.run([*self.herdr_cmd, "status", "server"], capture_output=True, text=True)
         return res.stdout.startswith("status: running")
 
@@ -197,6 +223,8 @@ class Hub:
 
     def herdr_try(self, *args):
         """(result, None), or (None, error message)."""
+        if self.driver == "app":
+            return self.app.call(*args)
         res = subprocess.run([*self.herdr_cmd, *args], capture_output=True, text=True)
         try:
             data = json.loads(res.stdout or res.stderr)

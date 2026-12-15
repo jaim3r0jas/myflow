@@ -116,16 +116,16 @@ Take the outcome from the user's message if they gave one. Otherwise (skip on ca
 
 - **Self mode**: write it yourself from this conversation, the note's `## Plan` (a talk item: `## Notes`) and the PR.
 - **Hub mode**, inside herdr with the agent `idle` or `done`: ask the item's session. `idle` doesn't mean its input
-  is empty: first read its last lines (`herdr agent read <agent> --lines 10`), and if the `❯` line holds text the user
+  is empty: first read its last lines (`theflow herdr agent read <agent> --lines 10`), and if the `❯` line holds text the user
   is typing, don't prompt (it would be appended to theirs): ask the user for the outcome instead.
 
   ```bash
-  herdr agent prompt <agent> "We are wrapping up this item. Reply in at most 3 lines, with no secrets, credentials \
+  theflow herdr agent prompt <agent> "We are wrapping up this item. Reply in at most 3 lines, with no secrets, credentials \
   or personal data: what was built or decided (PR links welcome), and any open follow-ups. Then one more line \
   starting 'Lessons:': what you got wrong more than once in this repo, or what I had to correct more than once \
   (commands, conventions, gotchas), each as a general rule for the repo's CLAUDE.md, or 'Lessons: none'. Do not run \
   any tools." --wait --timeout 120000
-  herdr agent read <agent> --source recent-unwrapped --lines 200   # the reply follows the last ⏺
+  theflow herdr agent read <agent> --source recent-unwrapped --lines 200   # the reply follows the last ⏺
   ```
 
   A review item asks instead for "... at most 3 lines: the verdict you posted (or that it was not posted), the main

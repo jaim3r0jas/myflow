@@ -162,7 +162,7 @@ Write the item note `items/<base>/<ITEM-ID>.md` (format in the hub rules): `item
 teardown tells a hub session of this hub, whichever opened it). Add `mcp: <name>` only when the item needs one of the
 hub's on-demand MCP configs (`mcp/<name>.json`), as the hub's rules say.
 
-Inside herdr, open the workspace and start Claude in it:
+Inside herdr (or Herdr.app, where a workspace is a space), open the workspace and start Claude in it:
 
 ```bash
 theflow sync --start <base>/<ITEM-ID>   # opens the worktree workspace under its base with the note's label and the
@@ -175,12 +175,12 @@ theflow sync --start <base>/<ITEM-ID>   # opens the worktree workspace under its
 (it holds quotes and backticks), then:
 
 ```bash
-herdr agent prompt <agent> "$(cat <scratchpad>/kickoff-<ITEM-ID>.md)"   # no --wait: the hub doesn't watch the work
+theflow herdr agent prompt <agent> "$(cat <scratchpad>/kickoff-<ITEM-ID>.md)"   # no --wait: the hub doesn't watch the work
 ```
 
-(With `herdr_session` set in `flow.json`, every `herdr` call here is `herdr --session <name> ...`.) If it printed
+(`theflow herdr` is herdr with the hub's `herdr_session`, and in Herdr.app the same command answered by herdr-core.) If it printed
 `waiting on a startup dialog` instead, **do not answer it**: tell the user to answer it in the `<label>` workspace,
-then `herdr agent wait <agent> --until idle --until done --timeout 300000` and send the kickoff.
+then `theflow herdr agent wait <agent> --until idle --until done --timeout 300000` and send the kickoff.
 
 **Talk item.** No worktree, no branch, nothing under `work/`. After preparing the base:
 
@@ -200,7 +200,7 @@ Do not start the actual work in this session. Reply with:
 - the herdr workspace label(s) and the note path(s),
 - the ticket or PR as a markdown link, if there is one,
 - anything worth knowing (branch far behind its base, overlapping active items, open questions),
-- the agent: running as `<agent>` with the kickoff sent; jump there with `herdr agent focus <agent>`. Outside herdr:
+- the agent: running as `<agent>` with the kickoff sent; jump there with `theflow herdr agent focus <agent>`. Outside herdr:
   `cd work/<base>/<ITEM-ID>`, run `claude` there and paste the kickoff,
 - the **kickoff prompt** in its own fenced code block (one per worktree), following **Kickoff prompt** in the hub
   rules and the hub's **Kickoff extras**.

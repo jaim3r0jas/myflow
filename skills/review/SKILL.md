@@ -130,7 +130,7 @@ Review of #1519 "<title>" by <login>.
 
 Inside herdr, `theflow sync --start <base>/review-<n>` opens the workspace under its base and starts Claude as
 `<agent>`. Then send the kickoff (below) exactly as in `work-on` step 5: write it to
-`<scratchpad>/kickoff-review-<n>.md`, `herdr agent prompt <agent> "$(cat <file>)"`, no `--wait`. On `waiting on a
+`<scratchpad>/kickoff-review-<n>.md`, `theflow herdr agent prompt <agent> "$(cat <file>)"`, no `--wait`. On `waiting on a
 startup dialog`, do not answer it: tell the user, wait for idle, then send.
 
 ## 5. The review kickoff
@@ -199,7 +199,7 @@ Do not review in this session. Reply with:
 - the PR(s) as markdown links, with author, size, draft or stacked status,
 - the worktree path, the SHA it is detached at, and the base it diffs against,
 - the herdr label, the note path, and the agent: running as `<agent>` with the kickoff sent; jump there with
-  `herdr agent focus <agent>`. Outside herdr: `cd work/<base>/review-<n>`, run `claude`, paste the kickoff,
+  `theflow herdr agent focus <agent>`. Outside herdr: `cd work/<base>/review-<n>`, run `claude`, paste the kickoff,
 - where the draft will appear (`items/<base>/drafts/review-<n>.md`) and the flow: audit it, edit it, say "post",
 - the kickoff prompt in its own fenced code block,
 - when done: `/wrap-up review-<n>` (it never deletes the author's branch or touches the PR).
