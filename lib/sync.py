@@ -1,4 +1,4 @@
-"""theflow sync: mirror the hub's layout into the running herdr session.
+"""myflow sync: mirror the hub's layout into the running herdr session.
 
 Names (kept on every run, so a workspace closed and opened again gets them back; prefixes from flow.json):
 - The hub itself gets a workspace labelled with the hub's name; its tabs that still have herdr's default number
@@ -18,7 +18,7 @@ Names (kept on every run, so a workspace closed and opened again gets them back;
   recorded in the note as claude_session. A note with `mcp: <name>[,<name>...]` starts that Claude with
   `--mcp-config mcp/<name>.json` for each name. Every item's Claude starts with Remote Control on, in a folder
   trusted ahead of time. Its session is named like its herdr tab, work:<short name> or talk:<short name>
-  (Claude's prompt box, /resume and Remote Control): `--name` when theflow starts or resumes it, and a running one
+  (Claude's prompt box, /resume and Remote Control): `--name` when myflow starts or resumes it, and a running one
   with another name gets `/rename` while its agent is idle. A name the user gave the session (one without a
   work:, talk: or hub: prefix) is kept.
 Workspaces are matched by path, never by label. Nothing is ever closed, so this is safe to re-run.
@@ -214,7 +214,7 @@ class Sync:
             self.say(f"= {label:<24} {ws}")
             self.name_workspace(ws, label)
         elif self.status:
-            self.row("-", label, "base workspace not open (run theflow sync)")
+            self.row("-", label, "base workspace not open (run myflow sync)")
         else:
             ws = self.hub.herdr("workspace", "create", "--cwd", str(path), "--label", label,
                                 "--no-focus")["workspace"]["workspace_id"]
@@ -240,7 +240,7 @@ class Sync:
                                         else "nothing running); ")
                                      + f"close it: herdr workspace close {wid}; if herdr says "
                                        f"workspace_group_close_required, it holds some of the base's worktree "
-                                       f"workspaces: once their agents are idle, add --group, then theflow sync "
+                                       f"workspaces: once their agents are idle, add --group, then myflow sync "
                                        f"--resume brings them back"))
 
     # ---- code items --------------------------------------------------------------------------------------------
@@ -259,7 +259,7 @@ class Sync:
                 meta["claude_session"] = sid
             if self.status:
                 return None, meta
-            write_note(note, meta, "Backfilled by theflow sync: no summary yet.")
+            write_note(note, meta, "Backfilled by myflow sync: no summary yet.")
             print(f"    wrote {self.rel(note)}")
         for key, value in (("label", lambda: worktree_title(branch, path.name)), ("agent", lambda: agent_name(meta["label"]))):
             if not meta.get(key):
@@ -291,7 +291,7 @@ class Sync:
                 self.say(f"=   {label:<22} {tree_ws}")
                 self.name_workspace(tree_ws, label)
             elif self.status:
-                self.item_row("-", label, "no workspace (run theflow sync)", idle, meta)
+                self.item_row("-", label, "no workspace (run myflow sync)", idle, meta)
                 continue
             else:
                 res = self.hub.herdr("worktree", "open", "--workspace", ws, "--path", str(path), "--label", label,
@@ -323,7 +323,7 @@ class Sync:
                 if agent:
                     self.item_row(agent["agent_status"], label, agent.get("name") or f"{name} (unnamed)", idle, meta)
                 else:
-                    hint = f"resume: theflow sync --start {base}/{path.name}" if meta.get("claude_session") else ""
+                    hint = f"resume: myflow sync --start {base}/{path.name}" if meta.get("claude_session") else ""
                     self.item_row("-", label, f"no agent  {hint}".rstrip(), idle, meta)
                 continue
             wanted = self.start == f"{base}/{path.name}"
@@ -339,7 +339,7 @@ class Sync:
             elif wanted:
                 print(f"!   no free pane at {path} to start {name} in")
             elif meta.get("claude_session"):
-                print(f"    resume with: theflow sync --start {base}/{path.name}")
+                print(f"    resume with: myflow sync --start {base}/{path.name}")
 
     def link_files(self, base, path):
         """Symlink the base's worktree_links (untracked files the work needs: .env, local data) into the worktree,
@@ -406,7 +406,7 @@ class Sync:
                     self.item_row(agent["agent_status"], label, f"{agent.get('name') or name + ' (unnamed)'}  (talk)",
                                   idle, meta)
                 else:
-                    hint = f"resume: theflow sync --start {base}/{item}" if sid else ""
+                    hint = f"resume: myflow sync --start {base}/{item}" if sid else ""
                     self.item_row("-", label, f"no agent  (talk)  {hint}".rstrip(), idle, meta)
                 continue
             self.say(f"=   {label:<22} talk, tab {agent['tab_id'] if agent else '-'}")
@@ -421,7 +421,7 @@ class Sync:
                 if pane:
                     self.start_claude(pane, name, note, meta, title)
             elif sid:
-                print(f"    resume with: theflow sync --start {base}/{item}")
+                print(f"    resume with: myflow sync --start {base}/{item}")
 
     def talk_tab(self, agent, label, title):
         """A running talk agent gets a tab of its own in the workspace it runs in. One that shares a tab with other
@@ -470,7 +470,7 @@ class Sync:
 
     def session_name(self, current, title):
         """The name the item's Claude session should carry: its herdr title (work:/talk:<short name>), unless the
-        user gave the session a name of their own (current, one without theflow's prefixes), which stays."""
+        user gave the session a name of their own (current, one without myflow's prefixes), which stays."""
         ours = (self.p["work"], self.p["talk"], self.p["hub"])
         return current if current and not current.startswith(ours) else title
 
@@ -506,7 +506,7 @@ class Sync:
         home = self.hub.config["claude_home"]
         if home and self.hub.driver == "herdr" and Path(os.path.expanduser(home)).resolve() != Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")).expanduser().resolve():
             print(f"!   this herdr server was not started with the hub's Claude home ({home}): {name} would run "
-                  "with another one. Stop the server and reopen it with `theflow open`")
+                  "with another one. Stop the server and reopen it with `myflow open`")
             return
         cwd = next((p.get("cwd") for p in self.panes if p["pane_id"] == pane_id), None)
         trusted = self.hub.trust(cwd) if cwd else None
@@ -548,7 +548,7 @@ class Sync:
             meta = read_note(note)
             if (base, item) not in self.seen and meta.get("item"):   # claude-md-backlog.md is not an item
                 label = meta.get("label") or f"{base}/{item}"
-                where = f"talk, base {base} has no workspace (run theflow sync)" if meta.get("kind") == "talk" \
+                where = f"talk, base {base} has no workspace (run myflow sync)" if meta.get("kind") == "talk" \
                     else f"no worktree work/{base}/{item}"
                 self.row("-", label, f"{where} (note {self.rel(note)})")
 
@@ -604,11 +604,11 @@ def main():
         return
     start = args[args.index("--start") + 1] if "--start" in args and args.index("--start") + 1 < len(args) else None
     if "--start" in args and not start:
-        sys.exit("usage: theflow sync --start <base>/<ITEM-ID>")
+        sys.exit("usage: myflow sync --start <base>/<ITEM-ID>")
     hub = flowlib.Hub()
     if not hub.herdr_running():
         sys.exit("herdr-core (Herdr.app) is not reachable: check `hc server status`" if hub.driver == "app"
-                 else "herdr is not running; open it with `theflow open`")
+                 else "herdr is not running; open it with `myflow open`")
     if "--hub-tab" in args:
         base = args[args.index("--base") + 1] if "--base" in args[:-1] else None
         sync = Sync(hub)

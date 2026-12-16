@@ -1,7 +1,7 @@
 # Review style (starter)
 
-The voice of the draft reviews. This is theflow's neutral starter: a hub replaces it with its own `review/style.md`,
-learned from the user's past reviews (`theflow review-corpus`, see the review skill) and refined by `wrap-up` from
+The voice of the draft reviews. This is myflow's neutral starter: a hub replaces it with its own `review/style.md`,
+learned from the user's past reviews (`myflow review-corpus`, see the review skill) and refined by `wrap-up` from
 how the user edits each draft. A draft that reads like a generic AI review (headers, long bullet lists, a summary of
 what the PR does, praise paragraphs) is wrong, even if the findings are right.
 

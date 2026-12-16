@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# theflow open [herdr args]: start or attach the hub's herdr session with every base and item as a workspace.
+# myflow open [herdr args]: start or attach the hub's herdr session with every base and item as a workspace.
 # When it has to start the server, every pane inherits the hub's environment (FLOW_HUB, and CLAUDE_CONFIG_DIR and
 # the Remote Control name prefix when flow.json sets them), and every item's Claude is resumed once it is up.
 set -euo pipefail

@@ -1,10 +1,10 @@
-"""Shared by every theflow command: the hub (its folder and flow.json), item notes, herdr and Claude's config.
+"""Shared by every myflow command: the hub (its folder and flow.json), item notes, herdr and Claude's config.
 
 A hub is a folder with a flow.json:
 
     <hub>/
     ├── flow.json           settings (see DEFAULTS) and per-base options
-    ├── CLAUDE.md           imports theflow's HUB.md, then the hub's own rules
+    ├── CLAUDE.md           imports myflow's HUB.md, then the hub's own rules
     ├── bases/<name>        a git clone owned by the hub (read-only, reset to origin on sync), or a symlink to a
     │                       folder of yours anywhere (linked: never reset; a folder without git hosts talk items only)
     ├── work/<base>/<ID>    one git worktree per code item
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import hcapp
 
-FLOW = Path(__file__).resolve().parent.parent       # the theflow checkout
+FLOW = Path(__file__).resolve().parent.parent       # the myflow checkout
 CONFIG_NAME = "flow.json"
 
 DEFAULTS = {
@@ -28,7 +28,7 @@ DEFAULTS = {
     "herdr_session": "",           # herdr session to use ("" = herdr's default one)
     "driver": "auto",              # herdr (the herdr server), app (Herdr.app over herdr-core), auto (see Hub.driver)
     "claude_home": "",             # Claude config dir for this hub's sessions ("" = $CLAUDE_CONFIG_DIR or ~/.claude)
-    "remote_control_prefix": "",   # name prefix of unnamed Remote Control sessions started under `theflow open`
+    "remote_control_prefix": "",   # name prefix of unnamed Remote Control sessions started under `myflow open`
     "wip_limit": 6,                # active items one person can review properly; work-on warns above it
     "stale_days": 7,               # an item untouched this long is a candidate for wrap-up (or cancel)
     "branch": {"ticket": "feat/{ticket}/{desc}", "adhoc": "feat/ad-hoc/{desc}"},
@@ -64,13 +64,13 @@ class Hub:
     def __init__(self, root=None):
         root = root or find_root()
         if not root:
-            sys.exit("theflow: not inside a hub (no flow.json above this folder, and $FLOW_HUB is not set). "
-                     "Create one with `theflow init <dir>`.")
+            sys.exit("myflow: not inside a hub (no flow.json above this folder, and $FLOW_HUB is not set). "
+                     "Create one with `myflow init <dir>`.")
         self.root = Path(root).resolve()
         self.config = merged(DEFAULTS, json.loads((self.root / CONFIG_NAME).read_text()))
         self.bases, self.work, self.items = self.root / "bases", self.root / "work", self.root / "items"
         self.mcp = self.root / "mcp"
-        self.inbox = self.items / "inbox.md"             # every closing, appended by `theflow teardown`
+        self.inbox = self.items / "inbox.md"             # every closing, appended by `myflow teardown`
         self.inbox_seen = self.items / ".inbox-seen"     # how many inbox entries a new hub session has been shown
         self.logs = self.items / ".logs"
         self.prefix = self.config["prefixes"]
@@ -191,7 +191,7 @@ class Hub:
 
     @property
     def driver(self):
-        """What theflow drives: "herdr" (the herdr server and its TUI) or "app" (Herdr.app's window, over herdr-core;
+        """What myflow drives: "herdr" (the herdr server and its TUI) or "app" (Herdr.app's window, over herdr-core;
         lib/hcapp.py answers herdr's commands there). flow.json's driver, or with "auto" the one this process runs
         in: a Herdr.app terminal has $HC_TERMINAL_ID and no $HERDR_PANE_ID; anything else (a herdr pane, a plain
         terminal, ssh) gets herdr."""
@@ -262,7 +262,7 @@ class Hub:
         return found[-1].stem if found else None
 
     def trust(self, path):
-        """Accept Claude's folder-trust dialog ahead of time, so a session started there by theflow runs (and
+        """Accept Claude's folder-trust dialog ahead of time, so a session started there by myflow runs (and
         Remote Control connects) without anyone at the keyboard. Claude keys a git worktree's trust on its main
         checkout, so that is the folder trusted. Returns the folder newly trusted, or None."""
         path = Path(path).resolve()
@@ -277,7 +277,7 @@ class Hub:
         if any(data.get("projects", {}).get(str(p), {}).get("hasTrustDialogAccepted") for p in [path, *path.parents]):
             return None
         data.setdefault("projects", {}).setdefault(str(path), {})["hasTrustDialogAccepted"] = True
-        tmp = config.with_name(config.name + ".theflow")
+        tmp = config.with_name(config.name + ".myflow")
         tmp.write_text(json.dumps(data, indent=2))
         tmp.replace(config)
         return path

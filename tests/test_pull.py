@@ -1,4 +1,4 @@
-"""theflow pull brings a base's default branch up to date with origin before a worktree is cut from it: an owned base
+"""myflow pull brings a base's default branch up to date with origin before a worktree is cut from it: an owned base
 is reset, a linked one (your own checkout) only fast-forwarded, never with your changes lost. Real git repos in a
 temp folder.
 

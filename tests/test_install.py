@@ -1,4 +1,4 @@
-"""theflow install sets the status line in the hub's Claude home, never over one of its own, and moves the
+"""myflow install sets the status line in the hub's Claude home, never over one of its own, and moves the
 SessionStart hook there from the hub; the script renders.
 
 Run from the repo root: python3 -m unittest discover -s tests
@@ -35,9 +35,9 @@ class InstallTest(unittest.TestCase):
         self.hub_settings = self.root / ".claude" / "settings.json"
 
     def install(self):
-        """Run install against the temp Claude home (theflow already on PATH), returning what it printed."""
+        """Run install against the temp Claude home (myflow already on PATH), returning what it printed."""
         out = io.StringIO()
-        with mock.patch("admin.shutil.which", return_value="/usr/local/bin/theflow"), contextlib.redirect_stdout(out):
+        with mock.patch("admin.shutil.which", return_value="/usr/local/bin/myflow"), contextlib.redirect_stdout(out):
             admin.install([], SimpleNamespace(claude_home=self.home, root=self.root))
         return out.getvalue()
 
@@ -53,7 +53,7 @@ class InstallTest(unittest.TestCase):
         self.assertIn("+ status line", out)
 
     def test_moves_the_session_start_hook_out_of_the_hub(self):
-        moved = '"/old/theflow/bin/theflow" hook session-start'
+        moved = '"/old/myflow/bin/myflow" hook session-start'
         own = {"type": "command", "command": "echo hi"}
         self.hub_settings.parent.mkdir(parents=True)
         ours = {"matcher": "startup|clear", "hooks": [{"type": "command", "command": admin.SESSION_START}]}
@@ -77,7 +77,7 @@ class InstallTest(unittest.TestCase):
 
     def test_a_hub_group_without_hooks_is_left_alone(self):
         settings = {"hooks": {"SessionStart": [{"matcher": "startup"}]}}
-        self.assertFalse(admin.remove_hooks(settings, "SessionStart", admin.is_theflows_session_start))
+        self.assertFalse(admin.remove_hooks(settings, "SessionStart", admin.is_our_session_start))
         self.assertEqual(settings, {"hooks": {"SessionStart": [{"matcher": "startup"}]}})
 
     def test_rerun_changes_nothing(self):
@@ -103,8 +103,8 @@ class InstallTest(unittest.TestCase):
         self.home.mkdir(parents=True)
         self.settings.write_text(json.dumps({"statusLine": status_line}))
 
-    def test_repoints_theflows_line_from_a_moved_checkout_keeping_what_was_tuned(self):
-        self.write({"type": "command", "command": 'bash "/old/theflow/lib/statusline.sh"', "refreshInterval": 5})
+    def test_repoints_myflows_line_from_a_moved_checkout_keeping_what_was_tuned(self):
+        self.write({"type": "command", "command": 'bash "/old/myflow/lib/statusline.sh"', "refreshInterval": 5})
         out = self.install()
         line = json.loads(self.settings.read_text())["statusLine"]
         self.assertEqual(line, {**admin.STATUSLINE, "refreshInterval": 5})
@@ -226,7 +226,7 @@ class PrSegmentTest(ScriptBase):
     def settle(self, data=None):
         """Render once (a cache miss starts the refresh), wait for it to finish, render again."""
         self.render(data or self.data, **self.path())
-        cache = self.tmp / "cache" / "theflow" / "pr"
+        cache = self.tmp / "cache" / "myflow" / "pr"
         for _ in range(100):
             if any(cache.glob("*")) and not any(cache.glob("*.lock")):
                 break
@@ -269,7 +269,7 @@ class PrSegmentTest(ScriptBase):
         self.fake("gh", '[{"number": 3, "url": "https://evil/\\u0007\\u001b]2;owned\\u0007", '
                         '"headRepositoryOwner": {"login": "acme"}}]')
         self.assertNotIn("PR#3", self.settle())
-        cache = next((self.tmp / "cache" / "theflow" / "pr").glob("*"))
+        cache = next((self.tmp / "cache" / "myflow" / "pr").glob("*"))
         cache.write_text("PR#4\x1b[2J\thttps://x/4")
         self.assertNotIn("\x1b[2J", self.render(self.data, raw=True, **self.path()))
 
@@ -301,7 +301,7 @@ class PrSegmentTest(ScriptBase):
         self.fake("gh", '[{"number": 9, "url": "https://github.com/acme/api/pull/9", '
                         '"headRepositoryOwner": {"login": "acme"}}]')
         self.settle()
-        cache = next((self.tmp / "cache" / "theflow" / "pr").glob("*"))
+        cache = next((self.tmp / "cache" / "myflow" / "pr").glob("*"))
         os.utime(cache, (time.time() - 3600, time.time() - 3600))
         self.fake("gh", "offline", rc=1)
         self.assertIn("PR#9", self.settle())

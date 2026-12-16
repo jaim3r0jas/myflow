@@ -1,4 +1,4 @@
-"""SessionStart hook (registered in the hub's Claude home settings by `theflow install`, so it runs for every
+"""SessionStart hook (registered in the hub's Claude home settings by `myflow install`, so it runs for every
 session): in a hub session, name the session, greet the user and tell Claude to run the work-on skill (review for a
 PR review) on its first reply, passing the live items and their agent states for the welcome. Silent anywhere else
 (a worktree, a talk tab, a base's later tabs, any folder outside a hub).
@@ -12,9 +12,9 @@ The session takes the tab's name as its title (hub:<name> when the user named th
 are told apart. Outside herdr it is just "hub". Herdr.app counts as herdr here (its tabs, $HC_TERMINAL_ID).
 
 In a Herdr.app terminal, every session (hub or not, any folder: a talk item can run in a linked base far from the
-hub) also labels its terminal theflow.session=<its session id>: herdr-core can't tell which Claude session runs in a
-terminal, and theflow sync adopts and resumes items by it. After /clear (the same Claude, a new session id) an agent
-name given to the session before keeps applying (theflow.agent_for follows).
+hub) also labels its terminal myflow.session=<its session id>: herdr-core can't tell which Claude session runs in a
+terminal, and myflow sync adopts and resumes items by it. After /clear (the same Claude, a new session id) an agent
+name given to the session before keeps applying (myflow.agent_for follows).
 """
 import json
 import os
@@ -29,17 +29,18 @@ SYNC = Path(__file__).resolve().parent / "sync.py"
 
 
 def label_terminal(session_id, source=None, rpc=None):
-    """In a Herdr.app terminal: theflow.session=<session id> on it, for theflow sync to find the session. On /clear,
+    """In a Herdr.app terminal: myflow.session=<session id> on it, for myflow sync to find the session. On /clear,
     the agent name the cleared session had moves to the new id (a name given to another session stays stale)."""
     terminal = os.environ.get("HC_TERMINAL_ID")
     if not terminal or not session_id or os.environ.get("HERDR_PANE_ID"):
         return
     rpc = rpc or hcapp.hc_rpc
-    labels = {"theflow.session": session_id}
+    labels = {"myflow.session": session_id}
     if source == "clear":
         old = ((rpc("terminal.get", {"terminal": terminal}, timeout=3)[0] or {}).get("labels") or {})
-        if old.get("theflow.agent_for") and old.get("theflow.agent_for") == old.get("theflow.session"):
-            labels["theflow.agent_for"] = session_id
+        given = hcapp.label(old, "agent_for")
+        if given and given == hcapp.label(old, "session"):
+            labels["myflow.agent_for"] = session_id
     rpc("terminal.label", {"terminal": terminal, "labels": labels}, timeout=3)
 
 
@@ -74,14 +75,14 @@ def main():
     bases = ", ".join(hub.base_names()) or "none yet (add one: clone into bases/<name>, or symlink a folder there)"
     name = hub.config["name"]
     if not base:
-        where = f"This session was opened in the root of the theflow hub {name} ({root}): a hub session."
+        where = f"This session was opened in the root of the myflow hub {name} ({root}): a hub session."
     else:
-        where = (f"This session was opened in the first tab of base {base}'s workspace ({cwd}), in the theflow hub "
+        where = (f"This session was opened in the first tab of base {base}'s workspace ({cwd}), in the myflow hub "
                  f"{name} ({root}): a hub session. ")
         if root not in cwd.parents:   # an owned base under bases/ loads the hub's CLAUDE.md already
             where += (f"This folder is outside the hub, so the hub's rules did not load: before your first reply, "
                       f"read {root}/CLAUDE.md and the HUB.md it imports. ")
-        where += (f"Run every theflow command from the hub root (cd {root} && ...). This folder's own CLAUDE.md is "
+        where += (f"Run every myflow command from the hub root (cd {root} && ...). This folder's own CLAUDE.md is "
                   f"for the item sessions of base {base}: this session only dispatches and wraps up, never does an "
                   f"item's work. A request that names no base is for base {base}.")
     print(json.dumps({
@@ -95,7 +96,7 @@ def main():
                 "read the message as `<what> on <base>` (ticket, GitHub PR, existing item or description), ask only "
                 "for what is missing, then set the item up and stop. If the message asks to review a PR (or for the "
                 "review queue), invoke the `review` skill instead. Live work items for the welcome's Active lines "
-                f"(theflow status):\n{status}"),
+                f"(myflow status):\n{status}"),
         },
     }))
 

@@ -65,7 +65,7 @@ its own verdict; each part is posted as its own review on its own PR.
 - **The audit guide** is what lets the user review fast: what the PR does in 2 or 3 lines, the files in the order to
   read them with the line ranges that matter, what was run or checked, what was not checked, and what others
   already raised.
-- Posted text follows the hub's review style (`<hub>/review/style.md`, else theflow's `review-style.md`): no
+- Posted text follows the hub's review style (`<hub>/review/style.md`, else myflow's `review-style.md`): no
   headers or severity labels inside the posted text.
 
 ## Editing

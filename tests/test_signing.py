@@ -1,5 +1,5 @@
-"""Unsigned commits show up before they land: `theflow doctor` warns about a base whose config would not sign, and
-`theflow teardown --check` reports the commits of an unmerged `merge: local` branch that carry no signature, without
+"""Unsigned commits show up before they land: `myflow doctor` warns about a base whose config would not sign, and
+`myflow teardown --check` reports the commits of an unmerged `merge: local` branch that carry no signature, without
 making them pending. Real git repos in a temp folder, signed with a throwaway SSH key that has no passphrase.
 
 Run from the repo root: python3 -m unittest discover -s tests

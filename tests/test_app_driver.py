@@ -1,4 +1,4 @@
-"""Herdr.app: theflow sync, start, status, talk tabs, build panes and teardown against a fake herdr-core.
+"""Herdr.app: myflow sync, start, status, talk tabs, build panes and teardown against a fake herdr-core.
 
 Run from the repo root: python3 -m unittest discover -s tests
 """
@@ -211,7 +211,7 @@ class Sync(AppHub):
         out = self.sync(start="x/feat-1")
         shell = hcapp.blocks(self.space_named("feat-one")["tabs"][0]["root"])[0]
         sid = flowlib.read_note(self.note)["claude_session"]
-        self.assertEqual(self.core.terms[shell]["labels"]["theflow.agent"], "feat-one")
+        self.assertEqual(self.core.terms[shell]["labels"]["myflow.agent"], "feat-one")
         [cmd] = self.core.sent(shell)
         self.assertTrue(cmd.startswith(f"CLAUDE_CONFIG_DIR={self.tmp / 'home'} claude --session-id {sid} "), cmd)
         self.assertIn("--name work:feat-one --remote-control work:feat-one", cmd)
@@ -222,23 +222,23 @@ class Sync(AppHub):
     def test_a_running_claude_is_adopted_by_its_session_label(self):
         self.sync()
         tab = self.space_named("feat-one")["tabs"][0]
-        claude = self.core.terminal(self.tree, {"theflow.session": "sid-7"}, claude=True)
+        claude = self.core.terminal(self.tree, {"myflow.session": "sid-7"}, claude=True)
         tab["root"]["children"] = [{"type": "block", "id": "p-x", "content": {"terminal": claude}}]
         flowlib.set_note_field(self.note, "claude_session", "sid-7")
         self.sync()
-        self.assertEqual(self.core.terms[claude]["labels"]["theflow.agent"], "feat-one")
+        self.assertEqual(self.core.terms[claude]["labels"]["myflow.agent"], "feat-one")
         self.assertEqual(self.core.sent(claude), ["/rename work:feat-one"])   # no transcript: no session name yet
 
     def test_a_name_given_to_another_session_is_stale(self):
         self.sync()
         tab = self.space_named("feat-one")["tabs"][0]
-        claude = self.core.terminal(self.tree, {"theflow.agent": "feat-one", "theflow.agent_for": "old",
-                                                "theflow.session": "new"}, claude=True)
+        claude = self.core.terminal(self.tree, {"myflow.agent": "feat-one", "myflow.agent_for": "old",
+                                                "myflow.session": "new"}, claude=True)
         tab["root"]["children"].append({"type": "block", "id": "p-x", "content": {"terminal": claude}})
         flowlib.set_note_field(self.note, "claude_session", "old")
         self.assertIsNone(next(p for p in self.hub.herdr_try("pane", "list")[0]["panes"] if p["pane_id"] == claude)["name"])
         self.assertIsNotNone(self.hub.herdr_try("agent", "get", "feat-one")[1])
-        self.core.terms[claude]["labels"]["theflow.session"] = "old"
+        self.core.terms[claude]["labels"]["myflow.session"] = "old"
         self.assertEqual(self.hub.herdr_try("agent", "get", "feat-one")[0]["agent"]["pane_id"], claude)
 
     def test_claude_known_only_by_its_status_starts(self):
@@ -263,8 +263,8 @@ class Sync(AppHub):
         self.sync()
         self.assertEqual(self.core.where(item)[0], "feat-one")
         self.assertEqual(self.core.where(hub_session)[0], "")
-        self.assertNotIn("theflow.agent", self.core.terms[hub_session]["labels"])
-        self.assertEqual(self.core.terms[item]["labels"]["theflow.agent"], "feat-one")
+        self.assertNotIn("myflow.agent", self.core.terms[hub_session]["labels"])
+        self.assertEqual(self.core.terms[item]["labels"]["myflow.agent"], "feat-one")
 
     def test_build_panes_join_the_items_tab_by_label(self):
         self.config["bases"] = {"x": {"build_panes": ["npm run dev"]}}
@@ -303,7 +303,7 @@ class Talk(AppHub):
 
     def test_a_split_talk_agent_moves_into_a_tab_of_its_own(self):
         base = self.hub.base_path("x")
-        shell, claude = self.core.terminal(base), self.core.terminal(base, {"theflow.agent": "probe"}, claude=True)
+        shell, claude = self.core.terminal(base), self.core.terminal(base, {"myflow.agent": "probe"}, claude=True)
         self.core.space(base, "base:x", ("", [shell, claude]))
         self.sync()
         self.assertEqual(self.core.where(claude)[1:], ("talk:probe", [claude]))
@@ -333,7 +333,7 @@ class Teardown(AppHub):
         self.assertEqual(self.core.terms[hub_session]["state"], "live")
         self.assertIn(f"kept: {hub_session}", err)
 
-    def test_with_the_window_closed_theflow_drops_the_space_itself(self):
+    def test_with_the_window_closed_myflow_drops_the_space_itself(self):
         self.sync()
         self.core.window = False
         ws = self.space_named("feat-one")["id"]
@@ -380,14 +380,14 @@ class SessionLabel(unittest.TestCase):
         return [p["labels"] for m, p in calls if m == "terminal.label"]
 
     def test_a_herdr_app_session_labels_its_terminal(self):
-        self.assertEqual(self.label("sid-1", "startup", {}), [{"theflow.session": "sid-1"}])
+        self.assertEqual(self.label("sid-1", "startup", {}), [{"myflow.session": "sid-1"}])
         self.assertEqual(self.label(None, "startup", {}), [])
 
     def test_clear_keeps_the_agent_name_of_the_cleared_session(self):
-        mine = {"theflow.agent": "a", "theflow.agent_for": "s1", "theflow.session": "s1"}
-        self.assertEqual(self.label("s2", "clear", mine), [{"theflow.session": "s2", "theflow.agent_for": "s2"}])
-        stale = {"theflow.agent": "a", "theflow.agent_for": "s0", "theflow.session": "s1"}
-        self.assertEqual(self.label("s2", "clear", stale), [{"theflow.session": "s2"}])
+        mine = {"myflow.agent": "a", "myflow.agent_for": "s1", "myflow.session": "s1"}
+        self.assertEqual(self.label("s2", "clear", mine), [{"myflow.session": "s2", "myflow.agent_for": "s2"}])
+        stale = {"myflow.agent": "a", "myflow.agent_for": "s0", "myflow.session": "s1"}
+        self.assertEqual(self.label("s2", "clear", stale), [{"myflow.session": "s2"}])
 
 
 if __name__ == "__main__":

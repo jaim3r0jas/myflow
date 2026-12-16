@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# theflow gh-check [dir]: make sure gh works in a directory before a session relies on it, fixing what can be fixed
+# myflow gh-check [dir]: make sure gh works in a directory before a session relies on it, fixing what can be fixed
 # without the user:
 #   installed   the gh on PATH runs there. With asdf, a repo's .tool-versions may pin a github-cli version that is not
 #               installed ("No version is set for command gh"): install that version.
