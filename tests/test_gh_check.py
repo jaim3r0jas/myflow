@@ -99,6 +99,8 @@ class GhCheckTest(unittest.TestCase):
         r = self.check(self.repo, repo="missing")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("logged in as octo, which can't read acme/api", r.stdout)
+        self.assertIn("! gh auth login -h github.com", r.stdout)
+        self.assertNotIn("gh auth switch", r.stdout)     # gh 2.23 has no `gh auth switch`
 
     def test_repo_probe_network_failure_is_not_a_login_problem(self):
         r = self.check(self.repo, repo="offline")

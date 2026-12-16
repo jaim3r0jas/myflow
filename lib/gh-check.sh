@@ -88,8 +88,13 @@ if [ -n "$repo" ] && ! err=$(gh api "repos/$repo" -q .full_name 2>&1 >/dev/null)
   if ! grep -qE 'HTTP (401|403|404)' <<<"$err" && ! auth_failure 1 "$err"; then
     other_failure "gh api repos/$repo" "$err"
   fi
-  echo "gh: logged in as $login, which can't read $repo. Ask the user to switch to an account that can"
-  echo "  (gh auth switch -h github.com -u <account>) or log in with it: $LOGIN_CMD"
+  if gh auth switch --help >/dev/null 2>&1; then   # gh 2.40+: several accounts, one active
+    echo "gh: logged in as $login, which can't read $repo. Ask the user to switch to an account that can"
+    echo "  (gh auth switch -h github.com -u <account>) or log in with it: $LOGIN_CMD"
+  else
+    echo "gh: logged in as $login, which can't read $repo. Ask the user to log in with an account that can:"
+    echo "  $LOGIN_CMD"
+  fi
   exit 2
 fi
 
