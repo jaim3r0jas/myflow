@@ -260,7 +260,8 @@ limit() {
   fi
   if [ "$r" != "-" ]; then
     r=${r%.*}
-    local t="$(fmt_left $((r - now)))→$(fmt_at "$r" "$tf")"
+    local t
+    t="$(fmt_left $((r - now)))→$(fmt_at "$r" "$tf")"
     body+=" $t"; cbody+=" \033[38;2;${C_DIM}m$t\033[0m"
   fi
   part "$body" "$cbody"
