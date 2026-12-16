@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}  # a manual run never cancels a push run, nor the reverse
   cancel-in-progress: true
 
 # macOS runners (gh-18): since 2026-12-16 hosted macOS jobs often get no runner and GitHub cancels them after
