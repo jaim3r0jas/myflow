@@ -70,7 +70,7 @@ class Sync:
         self.status, self.resume, self.start, self.mark_seen = status, resume, start, mark_seen
         self.p = hub.prefix
         self.rows, self.claimed, self.seen = [], set(), set()
-        self.active, self.stale = 0, []
+        self.active, self.stale, self.night = 0, [], 0
         self.refresh()
 
     def refresh(self):
@@ -134,8 +134,13 @@ class Sync:
         self.rows.append((flowlib.STATE_ORDER.get(state, 5), f"{state:<8} {label:<26} {detail}"))
 
     def item_row(self, state, label, detail, idle, meta=None):
-        """An active item's row, flagged when nobody has touched it for stale_days or its teardown is stuck."""
-        self.active += 1
+        """An active item's row, flagged when nobody has touched it for stale_days or its teardown is stuck. A night
+        shift's unit counts apart from wip_limit."""
+        if (meta or {}).get("night"):
+            self.night += 1
+            detail = f"{detail}  [night {meta['night']}]"
+        else:
+            self.active += 1
         if (meta or {}).get("status") == "wrapping":
             detail = f"{detail}  [wrapping: teardown running or failed, see items/.logs/ and its note]"
         elif idle is not None and idle >= self.hub.config["stale_days"] and state not in ("working", "blocked"):
@@ -513,6 +518,9 @@ class Sync:
             print(f"    trusted {trusted} for Claude")
         title = self.session_name(self.hub.session_title(sid), title)   # --name renames a resumed session too
         extra = ["--name", title, "--remote-control", title]
+        if meta.get("night"):   # a unit of a running night shift: no prompts, the night guard and rules
+            import night
+            extra += night.claude_args(self.hub, meta)
         for server in filter(None, (s.strip() for s in meta.get("mcp", "").split(","))):
             config = self.hub.mcp / f"{server}.json"
             if config.exists():
@@ -585,15 +593,22 @@ class Sync:
             for _, row in sorted(self.rows, key=lambda r: r[0]):
                 print(row)
             self.closings()
+            import night
+            line = night.status_line(self.hub)
+            if line:
+                print(line)
             limit = self.hub.config["wip_limit"]
+            apart = f", {self.night} night unit(s) apart" if self.night else ""
             if not self.rows:
                 print("no active work items")
+            elif not self.active:
+                print(f"0 active items (limit {limit}){apart}")
             elif self.active > limit:
                 print(f"{self.active} active items, over the limit of {limit}: wrap up or cancel some before "
                       f"starting more" + (f" (idle {self.hub.config['stale_days']}d+: {', '.join(self.stale)})"
-                                          if self.stale else ""))
+                                          if self.stale else "") + apart)
             else:
-                print(f"{self.active} active items (limit {limit})")
+                print(f"{self.active} active items (limit {limit}){apart}")
 
 
 def main():

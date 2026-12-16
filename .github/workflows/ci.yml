@@ -97,7 +97,8 @@ jobs:
         run: |
           flow=$(uv tool dir)/myflow/lib/python3*/site-packages/myflow
           for f in bin/myflow lib/flowlib.py lib/launch.sh lib/statusline.sh lib/open.sh HUB.md templates/CLAUDE.md \
-                   skills/work-on/SKILL.md skills/wrap-up/SKILL.md skills/review/SKILL.md; do
+                   skills/work-on/SKILL.md skills/wrap-up/SKILL.md skills/review/SKILL.md \
+                   skills/night-shift/SKILL.md templates/night-rules.md lib/night.py; do
             ls $flow/$f >/dev/null || { echo "::error::$f missing from the wheel"; exit 1; }
           done
           if unzip -Z1 dist/*.whl | grep -E '__pycache__|\.pyc$'; then echo "::error::bytecode in the wheel"; exit 1; fi

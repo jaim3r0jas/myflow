@@ -19,6 +19,16 @@ IFS=$'\t' read -r dir model used p5 r5 p7 r7 < <(echo "$input" | jq -r '[
   (.rate_limits.seven_day.resets_at // "-")
 ] | map(tostring) | join("\t")')
 
+# The 5h usage for the night shift's supervisor (`myflow night tick` reads it): written when it changes, or every
+# 5 minutes so its age says it is current
+if [ "$p5" != - ]; then
+  ucache=${XDG_CACHE_HOME:-$HOME/.cache}/myflow/usage.json
+  unew="{\"five_hour\": $p5, \"five_hour_resets\": \"$r5\", \"seven_day\": $([ "$p7" = - ] && echo null || echo "$p7")}"
+  if [ ! -f "$ucache" ] || [ "$(cat "$ucache" 2>/dev/null)" != "$unew" ] || [ -n "$(find "$ucache" -mmin +5 2>/dev/null)" ]; then
+    mkdir -p "${ucache%/*}" && printf '%s' "$unew" > "$ucache.$$" && mv -f "$ucache.$$" "$ucache"
+  fi
+fi
+
 SEP=$'\xee\x82\xb0'   # powerline arrow U+E0B0
 BRANCH=$'\xee\x82\xa0' # powerline branch U+E0A0
 RST=$'\033[0m'
