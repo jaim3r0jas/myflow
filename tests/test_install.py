@@ -47,7 +47,7 @@ class InstallTest(unittest.TestCase):
         settings = json.loads(self.settings.read_text())
         self.assertEqual(settings["statusLine"], admin.STATUSLINE)
         self.assertEqual(settings["statusLine"]["refreshInterval"], 1)
-        self.assertIn(str(flowlib.CURRENT / "lib" / "statusline.sh"), settings["statusLine"]["command"])
+        self.assertEqual(settings["statusLine"]["command"], f'bash "{admin.LAUNCH}" statusline')
         self.assertTrue(admin.has_hook(settings, "PreToolUse", admin.PROTECT))
         self.assertTrue(admin.has_hook(settings, "SessionStart", admin.SESSION_START))
         self.assertFalse(self.hub_settings.exists())

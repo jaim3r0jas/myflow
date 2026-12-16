@@ -70,7 +70,8 @@ class InstallOverTheflow(unittest.TestCase):
         self.assertNotIn("base guard", out)
 
     def test_ours_is_recognized_under_either_name_and_nothing_else(self):
-        for command in (OLD_PROTECT, admin.PROTECT, '"/x/bin/myflow" hook protect-bases'):
+        for command in (OLD_PROTECT, admin.PROTECT, '"/x/bin/myflow" hook protect-bases',
+                        'bash "/x/myflow/launch" hook protect-bases'):
             self.assertTrue(admin.is_our_protect(command), command)
         for command in ("theflow hook protect-bases", '"/x/bin/myflow" hook session-start', "echo protect-bases",
                         '"/x/bin/notflow" hook protect-bases', ""):
@@ -100,19 +101,38 @@ class OldLabels(unittest.TestCase):
 
 
 class Shim(unittest.TestCase):
-    def test_bin_theflow_runs_myflow(self):
-        run = subprocess.run(["bash", str(flowlib.FLOW / "bin" / "theflow"), "help"], capture_output=True, text=True,
-                             timeout=30)
-        self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("myflow <command>", run.stdout)
+    """A clone's bin/theflow, as theflow's install left it: ~/.local/bin/theflow links to it."""
 
-    def test_a_link_to_the_shim_still_finds_myflow(self):
-        tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, tmp)
-        (tmp / "theflow").symlink_to(flowlib.FLOW / "bin" / "theflow")
-        run = subprocess.run([str(tmp / "theflow"), "help"], capture_output=True, text=True, timeout=30)
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.home)
+        self.bin = self.home / ".local" / "bin"
+        self.bin.mkdir(parents=True)
+        (self.bin / "theflow").symlink_to(flowlib.FLOW / "bin" / "theflow")
+        # no myflow on PATH: only the system's tools and this Python
+        path = os.pathsep.join([str(self.bin), str(Path(sys.executable).parent), "/usr/bin", "/bin"])
+        self.env = {**os.environ, "HOME": str(self.home), "PATH": path, "XDG_DATA_HOME": str(self.home / "share")}
+
+    def run_theflow(self, *args):
+        run = subprocess.run([str(self.bin / "theflow"), *args], capture_output=True, text=True, timeout=30,
+                             env=self.env)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("myflow <command>", run.stdout)
+        return run.stdout
+
+    def test_bin_theflow_runs_myflow(self):
+        self.assertIn("myflow <command>", self.run_theflow("help"))
+
+    def test_it_puts_myflow_on_path_for_the_skills(self):
+        self.run_theflow("version")
+        self.assertEqual(os.readlink(self.bin / "myflow"), str(flowlib.FLOW.resolve() / "bin" / "myflow"))
+        run = subprocess.run(["myflow", "--version"], capture_output=True, text=True, timeout=30, env=self.env)
+        self.assertTrue(run.stdout.startswith("myflow "), run.stderr)
+
+    def test_a_myflow_of_its_own_is_left_alone(self):
+        (self.bin / "myflow").write_text("#!/bin/sh\necho mine\n")
+        (self.bin / "myflow").chmod(0o755)
+        self.run_theflow("version")
+        self.assertFalse((self.bin / "myflow").is_symlink())
 
 
 if __name__ == "__main__":

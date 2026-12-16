@@ -96,7 +96,7 @@ jobs:
       - name: The install folder holds what hubs point at
         run: |
           flow=$(uv tool dir)/myflow/lib/python3*/site-packages/myflow
-          for f in bin/myflow lib/flowlib.py lib/statusline.sh lib/open.sh HUB.md templates/CLAUDE.md \
+          for f in bin/myflow lib/flowlib.py lib/launch.sh lib/statusline.sh lib/open.sh HUB.md templates/CLAUDE.md \
                    skills/work-on/SKILL.md skills/wrap-up/SKILL.md skills/review/SKILL.md; do
             ls $flow/$f >/dev/null || { echo "::error::$f missing from the wheel"; exit 1; }
           done
@@ -113,5 +113,6 @@ jobs:
           test -L "$HOME/.local/share/myflow/current"
           test -f "$HOME/.local/share/myflow/current/HUB.md"
           grep -qx '@~/.local/share/myflow/current/HUB.md' "$HOME/hub/CLAUDE.md"
-          grep -q '.local/share/myflow/current/bin/myflow\\" hook protect-bases' "$HOME/.claude/settings.json"
+          grep -q 'bash \\".*/.local/share/myflow/launch\\" hook protect-bases' "$HOME/.claude/settings.json"
+          test -x "$HOME/.local/share/myflow/launch"
           test -f "$HOME/.claude/skills/work-on/SKILL.md"

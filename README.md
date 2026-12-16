@@ -101,9 +101,11 @@ myflow doctor                   # in each hub: flags anything still pointing at 
 
 Everything a hub keeps (the skill links, the hooks and status line in `settings.json`, the `@.../HUB.md` import in
 its `CLAUDE.md`) points through one link, `~/.local/share/myflow/current` (under `$XDG_DATA_HOME` when set), to the
-myflow in use. `myflow install` points it at the myflow it runs from, and moves a hub set up from another install
-(or from theflow, myflow's former name) over to it; when an upgrade removes the folder the link names, the next
-`myflow` command points it at the new one.
+myflow in use, and the hooks and status line start from `~/.local/share/myflow/launch`, a small launcher next to it.
+`myflow install` sets the link when there is none and moves a hub set up from another install (or from theflow,
+myflow's former name) over to it; `myflow install --relink` switches every hub on the machine to the myflow it runs
+from (a clone, after a package install). When an upgrade removes the folder the link names, the launcher points it
+at the `myflow` on PATH; if no myflow can start, the base guard blocks until `myflow install` is run.
 
 ### Coming from theflow
 
@@ -114,7 +116,7 @@ the `CLAUDE.md` import move over), then `myflow doctor`. A clone's `bin/theflow`
 
 ```
 myflow init <dir> [--name N] [--claude-home DIR] [--herdr-session S] [--no-install]
-myflow install | doctor | root | version
+myflow install [--relink] | doctor | root | version
 myflow open [herdr args]                  start or attach herdr; resume every item after a restart
 myflow sync [--start B/ID] [--resume]     mirror bases and items into herdr; start or resume an item's Claude
 myflow status                             items with agent state, idle and stuck ones, closings, WIP count

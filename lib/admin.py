@@ -12,9 +12,12 @@ from flowlib import CURRENT, FLOW, Hub
 
 SKILLS = ["work-on", "wrap-up", "review"]
 # Everything a hub keeps points through CURRENT (a link to the install in use), never into an install itself
-PROTECT = f'"{CURRENT}/bin/myflow" hook protect-bases'
-SESSION_START = f'"{CURRENT}/bin/myflow" hook session-start'
-STATUSLINE = {"type": "command", "command": f'bash "{CURRENT}/lib/statusline.sh"', "refreshInterval": 1}
+# Hooks and the status line start from LAUNCH, a copy of lib/launch.sh kept next to CURRENT: it outlives any install
+# and heals CURRENT, so an upgrade can't silence the base guard
+LAUNCH = CURRENT.parent / "launch"
+PROTECT = f'bash "{LAUNCH}" hook protect-bases'
+SESSION_START = f'bash "{LAUNCH}" hook session-start'
+STATUSLINE = {"type": "command", "command": f'bash "{LAUNCH}" statusline', "refreshInterval": 1}
 IMPORT_LINE = re.compile(r"^@(\S+)/HUB\.md[ \t]*$", re.M)
 
 
@@ -98,9 +101,10 @@ def remove_hooks(settings, event, is_ours):
 
 
 def is_our_hook(command, kind):
-    """`<some myflow install>/bin/myflow hook <kind>`: this install's, one that moved, or theflow's (myflow's former
-    name, bin/theflow)."""
-    return bool(re.fullmatch(r'"[^"]*/bin/(myflow|theflow)" hook ' + re.escape(kind), command or ""))
+    """Our `hook <kind>`: through a launcher (bash ".../myflow/launch"), or straight into an install: this one, one
+    that moved, or theflow's (myflow's former name, bin/theflow)."""
+    return bool(re.fullmatch(r'(bash "[^"]*/myflow/launch"|"[^"]*/bin/(myflow|theflow)") hook ' + re.escape(kind),
+                             command or ""))
 
 
 def is_our_session_start(command):
@@ -129,9 +133,23 @@ def set_hook(settings, event, matcher, command, is_ours):
 
 
 def is_our_status_line(status_line):
-    """A statusLine running some myflow checkout's lib/statusline.sh (this one, or one that moved)."""
+    """A statusLine of ours: through a launcher, or some install's lib/statusline.sh (this one, one that moved)."""
     command = status_line.get("command", "") if isinstance(status_line, dict) else ""
-    return command.startswith('bash "') and command.endswith('/lib/statusline.sh"')
+    return bool(re.fullmatch(r'bash "[^"]*(/myflow/launch" statusline|/lib/statusline\.sh")', command))
+
+
+def write_launcher():
+    """The launcher hooks and the status line start from, next to CURRENT (from this install's lib/launch.sh).
+    '+' written, '~' updated, '' as it was."""
+    path = flowlib.CURRENT.parent / "launch"
+    text = (FLOW / "lib" / "launch.sh").read_text()
+    old = path.read_text() if path.exists() else None
+    if old == text:
+        return ""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.chmod(0o755)
+    return "~" if old is not None else "+"
 
 
 def init(args):
@@ -177,9 +195,17 @@ def install(args, hub=None):
     sessions (lib/session-start.py); a copy left in the hub's own .claude/settings.json (older myflow) is removed,
     so the hub root never greets twice."""
     hub = hub or Hub()
-    target = flowlib.relink()
+    target = flowlib.relink(force="--relink" in args)
     if target:
-        print(f"~ {flowlib.CURRENT} -> {target} (the install every hub points at)")
+        print(f"~ {flowlib.CURRENT} -> {target} (the myflow every hub on this machine uses)")
+    else:
+        now, _ = flowlib.current_target()
+        if now and Path(now).resolve() != FLOW.resolve():
+            print(f"= {flowlib.CURRENT} stays on {now}, the myflow every hub on this machine uses (this one is "
+                  f"{FLOW}: `myflow install --relink` to switch all of them to it)")
+    mark = write_launcher()
+    if mark:
+        print(f"{mark} {flowlib.CURRENT.parent / 'launch'} (hooks and the status line start there)")
     home = hub.claude_home
     skills = home / "skills"
     skills.mkdir(parents=True, exist_ok=True)
@@ -269,12 +295,15 @@ def doctor(args):
     check(root, f"inside a hub ({root})" if root else "inside a hub", "cd into one, or myflow init <dir>")
     if not root:
         sys.exit(1)
+    launcher = flowlib.CURRENT.parent / "launch"
+    check(launcher.exists() and launcher.read_text() == (FLOW / "lib" / "launch.sh").read_text(),
+          f"{launcher} (hooks and the status line start there)", "myflow install")
     target, there = flowlib.current_target()
     check(there, f"{CURRENT} -> {target}" if target else f"{CURRENT} (the link hubs point through)",
           "myflow install")
     if there and Path(target).resolve() != FLOW.resolve():
-        print(f"--  {CURRENT} points to {target}, not to this myflow ({FLOW}): `myflow install` with the one you "
-              "want")
+        print(f"--  {CURRENT} points to {target}, not to this myflow ({FLOW}): `myflow install --relink` with the one "
+              "you want")
     home = hub.claude_home
     for name in SKILLS:
         link = home / "skills" / name

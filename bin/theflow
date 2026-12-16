@@ -3,5 +3,10 @@
 # release. `myflow install` in a hub points everything at myflow; `myflow doctor` shows what still calls theflow.
 set -euo pipefail
 SELF=$0; while [ -L "$SELF" ]; do L=$(readlink "$SELF"); case $L in /*) SELF=$L ;; *) SELF=$(dirname "$SELF")/$L ;; esac; done
-[ -t 2 ] && echo "theflow is now myflow: run \`myflow install\` in your hub (this name goes away in the next release)" >&2
-exec "$(dirname "$SELF")/myflow" "$@"
+BIN=$(cd "$(dirname "$SELF")" && pwd -P)
+# The skills and rules of a pulled clone already call `myflow`: put it on PATH where theflow's install put theflow
+if ! command -v myflow >/dev/null 2>&1 && [ -d "$HOME/.local/bin" ] && [ ! -e "$HOME/.local/bin/myflow" ]; then
+  ln -s "$BIN/myflow" "$HOME/.local/bin/myflow" 2>/dev/null || true
+fi
+if [ -t 2 ]; then echo "theflow is now myflow: run \`myflow install\` in your hub (this name goes away in the next release)" >&2; fi
+exec "$BIN/myflow" "$@"

@@ -146,6 +146,67 @@ class InstallFromAnotherInstall(Base):
         self.assertEqual(out, "")
 
 
+class InstallKeepsTheMachinesMyflow(Base):
+    """CURRENT is one link per machine: an install from another clone or worktree must not take every hub along."""
+
+    def setUp(self):
+        super().setUp()
+        self.other = self.tmp / "the-users-myflow"
+        self.other.mkdir()
+        self.link.parent.mkdir(parents=True)
+        self.link.symlink_to(self.other)
+
+    def install(self, *args):
+        out = io.StringIO()
+        with mock.patch("admin.shutil.which", return_value="/usr/local/bin/myflow"), contextlib.redirect_stdout(out):
+            admin.install(list(args), SimpleNamespace(claude_home=self.tmp / "claude-home", root=self.tmp / "hub"))
+        return out.getvalue()
+
+    def test_install_leaves_the_link_on_another_install_and_says_so(self):
+        out = self.install()
+        self.assertEqual(os.readlink(self.link), str(self.other))
+        self.assertIn("myflow install --relink", out)
+
+    def test_relink_switches_it(self):
+        self.install("--relink")
+        self.assertEqual(os.readlink(self.link), str(flowlib.FLOW))
+
+
+class Launcher(Base):
+    """Hooks start from the launcher next to CURRENT: it heals a dangling link, and the guard fails closed."""
+
+    def setUp(self):
+        super().setUp()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(admin.write_launcher(), "+")
+            self.assertEqual(admin.write_launcher(), "")
+        self.launch = self.link.parent / "launch"
+        self.link.symlink_to(self.tmp / "removed-by-the-upgrade")
+        self.path = [str(Path(sys.executable).parent), "/usr/bin", "/bin"]
+
+    def run_launch(self, *args, path=()):
+        env = {**os.environ, "XDG_DATA_HOME": str(self.tmp / "share"), "PATH": os.pathsep.join([*path, *self.path])}
+        return subprocess.run(["bash", str(self.launch), *args], capture_output=True, text=True, timeout=30, env=env,
+                              input="{}")
+
+    def test_myflow_on_path_heals_the_link_and_the_hook_runs(self):
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "myflow").symlink_to(MYFLOW)
+        run = self.run_launch("version", path=[str(bin_dir)])
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertTrue(run.stdout.startswith("myflow "))
+        self.assertEqual(os.readlink(self.link), str(flowlib.FLOW))
+
+    def test_the_base_guard_blocks_when_myflow_cannot_start(self):
+        run = self.run_launch("hook", "protect-bases")
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("myflow install", run.stderr)
+
+    def test_anything_else_fails_without_blocking(self):
+        self.assertEqual(self.run_launch("hook", "session-start").returncode, 1)
+
+
 class StalePaths(unittest.TestCase):
     """What doctor flags: hub files pointing anywhere but the link."""
 
