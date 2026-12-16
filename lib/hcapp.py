@@ -25,7 +25,6 @@ What is supported and what is not (hc 0.1.23, herdr-app's own manual):
 - No notifications and no focus over hc: `notification show` is skipped, `agent focus` says where to look.
 """
 import json
-import os
 import secrets
 import shlex
 import shutil

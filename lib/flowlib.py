@@ -214,7 +214,10 @@ class Hub:
         """`herdr status server` exits 0 even when the server is down: read its status line instead."""
         if self.driver == "app":
             return self.app.running()
-        res = subprocess.run([*self.herdr_cmd, "status", "server"], capture_output=True, text=True)
+        try:
+            res = subprocess.run([*self.herdr_cmd, "status", "server"], capture_output=True, text=True)
+        except OSError:   # herdr not installed: no server
+            return False
         return res.stdout.startswith("status: running")
 
     def herdr(self, *args):

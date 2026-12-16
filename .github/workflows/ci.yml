@@ -22,36 +22,48 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         python: ["3.9", "3.x"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      # setup-python has no 3.9 for the newest Ubuntu: there it comes from uv (python-build-standalone)
+      - if: ${{ !(matrix.python == '3.9' && runner.os == 'Linux') }}
+        uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+      - if: ${{ matrix.python == '3.9' && runner.os == 'Linux' }}
+        uses: astral-sh/setup-uv@v6
+      - if: ${{ matrix.python == '3.9' && runner.os == 'Linux' }}
+        name: Python 3.9 from uv, first on PATH (the scripts run python3)
+        run: |
+          uv python install 3.9
+          dirname "$(uv python find 3.9)" >> "$GITHUB_PATH"
       - name: Tools the tests use
         run: |
           if [ "$RUNNER_OS" = macOS ]; then command -v jq >/dev/null || brew install jq; fi
-          git --version; jq --version; python --version
+          git --version; jq --version; python3 --version
       - name: Git identity for the test repos
         run: |
           git config --global user.name "CI"
           git config --global user.email "ci@example.com"
           git config --global init.defaultBranch main
       - name: Tests
-        run: python -m unittest discover -s tests -v
+        run: python3 -m unittest discover -s tests -v
 
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.x"
       - name: py_compile
         run: python -m py_compile lib/*.py tests/*.py
       - name: ruff (syntax errors and pyflakes)
+        if: ${{ !cancelled() }}
         run: pipx run ruff check --select E9,F lib tests
       - name: shellcheck
+        if: ${{ !cancelled() }}
         run: shellcheck bin/* lib/*.sh
       - name: No personal paths in tracked files
+        if: ${{ !cancelled() }}
         run: |
           if git grep -nE '/(home|Users)/[A-Za-z0-9_][A-Za-z0-9_.-]*' -- . ':!.github/workflows/ci.yml'; then
             echo "::error::a personal path is tracked (use ~ or a placeholder)"; exit 1

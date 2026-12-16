@@ -45,7 +45,6 @@ import datetime
 import io
 import os
 import random
-import subprocess
 import sys
 import time
 import uuid
