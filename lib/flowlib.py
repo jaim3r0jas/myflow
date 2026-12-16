@@ -253,7 +253,7 @@ class Hub:
         lib/hcapp.py answers herdr's commands there). flow.json's driver, or with "auto" the one this process runs
         in: a Herdr.app terminal has $HC_TERMINAL_ID and no $HERDR_PANE_ID; anything else (a herdr pane, a plain
         terminal, ssh) gets herdr."""
-        d = self.config.get("driver") or "auto"
+        d = os.environ.get("MYFLOW_DRIVER") or self.config.get("driver") or "auto"   # set by the night shift's cron
         if d == "auto":
             return "app" if os.environ.get("HC_TERMINAL_ID") and not os.environ.get("HERDR_PANE_ID") else "herdr"
         return d

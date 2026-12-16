@@ -23,9 +23,10 @@ base:web
 
 ## What you get
 
-- **Three skills** for Claude Code: `/work-on <what> on <base>` (ticket, PR, description or resume),
+- **Four skills** for Claude Code: `/work-on <what> on <base>` (ticket, PR, description or resume),
   `/review <PR>` (a draft review you audit, then post), `/wrap-up <item> [cancel]` (warns about unmerged or
-  uncommitted work first, then removes everything the item created).
+  uncommitted work first, then removes everything the item created), `/night-shift` (picks work agents can finish without
+  you, runs it overnight under a supervisor, leaves a morning report).
 - **`myflow`**, a small CLI the skills use: mirrors the hub into herdr, keeps names consistent, starts and resumes
   each item's Claude (with Remote Control on, its session named after the item), inventories and tears items down,
   checks `gh`.
@@ -126,6 +127,7 @@ myflow gh-check [dir]                     gh installed (a repo's pinned version 
 myflow pull <base>                        its default branch up to date with origin, before a new worktree
 myflow repo <base> | trust <dir>
 myflow review-corpus <out.jsonl>          your past review comments, to learn your review style
+myflow night candidates|start|tick|status|park|mode|stop|report   the night shift (night-shift skill)
 ```
 
 ## flow.json

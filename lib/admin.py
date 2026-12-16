@@ -10,7 +10,7 @@ import flowlib
 import hcapp
 from flowlib import CURRENT, FLOW, Hub
 
-SKILLS = ["work-on", "wrap-up", "review"]
+SKILLS = ["work-on", "wrap-up", "review", "night-shift"]
 # Everything a hub keeps points through CURRENT (a link to the install in use), never into an install itself
 # Hooks and the status line start from LAUNCH, a copy of lib/launch.sh kept next to CURRENT: it outlives any install
 # and heals CURRENT, so an upgrade can't silence the base guard
@@ -343,6 +343,9 @@ def doctor(args):
     else:
         check(hub.herdr_running(), f"herdr server running{' (session ' + hub.config['herdr_session'] + ')' if hub.config['herdr_session'] else ''}",
               "myflow open")
+    import night
+    if night.cron_installed(hub) and not night.current(hub)[0]:
+        check(False, "no night shift runs, but its cron line is still installed", "myflow night stop, or crontab -e")
     for name in hub.base_names():
         kind = ("linked" if hub.is_linked(name) else "owned") + (" git" if hub.is_git(name) else " folder")
         print(f"    base {name}: {kind}, merge {hub.merge_mode(name) if hub.is_git(name) else '-'}, "

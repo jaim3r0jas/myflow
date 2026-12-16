@@ -293,7 +293,9 @@ session (one without a `work:`, `talk:` or `hub:` prefix) is kept. Hub sessions 
 - The hub prompts an item's agent for two things, the kickoff (`work-on`) and the outcome summary (`wrap-up` from
   the hub), and `myflow sync` sends it one command, `/rename <session name>`, when it is idle and its session lacks
   its item's name. It never sends work instructions, never answers an agent's approval, question or startup dialog for
-  the user, and never closes a tab, pane or workspace it didn't create, except through `wrap-up`.
+  the user, and never closes a tab, pane or workspace it didn't create, except through `wrap-up`. The one exception is
+  a running night shift (see **Night shift**): its units get the night kickoff, `myflow night tick`'s fixed nudge and,
+  for an idle item picked for the night, `/exit` before it is resumed with the night flags; still never an answer.
 - An item's closing reaches its hub as one FYI prompt, whichever session opened the item: the first hub session
   of this hub that is idle and not focused by the user (a prompt into the focused pane would submit what they are
   typing), trying the item's base hub tab (`hub:<base>`) first, then the hub root's sessions by tab. None when a hub
@@ -328,6 +330,34 @@ runs no herdr server: its terminals live in herdr-core (`hc`), and the window sh
 - The window may run on another machine than myflow (it reaches the core over ssh). Creating and naming spaces and
   tabs writes the core's `herdr-app` layout document, version-checked; build panes join their tab by the window's
   documented `herdr.space`/`herdr.tab` labels.
+
+## Night shift
+
+The `night-shift` skill (`/night-shift [until <HH:MM>] [on <base>,...]`) fills the hours the user is away with work
+agents can finish on their own, in three phases: **pick** (`myflow night candidates`: active items with an approved
+plan, red or change-requested PRs, open issues of the bases on GitHub, the CLAUDE.md backlogs, each with a verdict;
+anything that needs the user is dropped: secrets via `bw`/`op` or any vault, databases and live services, logins and
+browser auth, dialogs, open decisions, effects beyond a draft PR), **present and discuss** (the night's plan, each
+unit's stopping point, which plans the user pre-approves), **run and manage** (`myflow night start`, then a supervisor
+hub session on `/loop` and a cron'd `myflow night tick`, under a lock).
+
+- A unit stops at a draft PR with green CI (`pr`), fixes pushed to its PR (`ci-fix`), a plan awaiting approval
+  (`plan`), findings (`notes`) or a draft review (`review-draft`); agents never merge, never mark a PR ready, never
+  post. Each unit is an item with a note (`night: <date>`) whose `## Night` section holds its `decision:` and
+  `blocker:` lines and its marker, `night: done|parked|continuing <reason>`.
+- Its Claude runs with `--permission-mode auto` (`full`, bypassPermissions, only when the user asks:
+  `myflow night mode`), `AskUserQuestion` and `ExitPlanMode` disallowed, the night rules (`templates/night-rules.md`)
+  appended to its system prompt and in its kickoff, and the **night guard** (`myflow hook night-guard`, a PreToolUse
+  hook given to night units only) denying `bw`, `op`, database clients, logins, `open`, `ssh`.
+- `tick` parks a blocked unit with its screen saved, never answering it; nudges an idle one without a marker (then
+  parks it as stalled); resumes a gone one once; starts the next units within `night.max_parallel` (2) and below
+  `night.usage_stop` (80% of the 5h window, as myflow's status line last saw it); at `night.end` writes the morning
+  report `items/night/<date>.md`, removes its cron line and sends an FYI to a free hub session.
+- Night units count apart from `wip_limit`; `myflow status` shows them and the shift's `night` line.
+
+`flow.json` `night`, all optional: `max_parallel`, `end`, `tick_minutes`, `idle_minutes`, `stuck_minutes`, `nudges`,
+`usage_stop`, `permission_mode` (`auto` | `full`), `issue_id` (`gh-{n}`), `block_patterns` (more regexes that drop a
+candidate).
 
 ## Housekeeping
 

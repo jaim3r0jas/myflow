@@ -29,8 +29,9 @@ myflow <command> [args]          (run inside a hub: a folder with flow.json, or 
   trust <dir>                     accept Claude's folder trust for a folder ahead of time
   root                            the hub's folder
   herdr <args>                    a herdr command through the hub's driver (herdr, or Herdr.app over herdr-core)
-  hook session-start|protect-bases              the Claude hooks
+  hook session-start|protect-bases|night-guard  the Claude hooks
   review-corpus <out.jsonl> [--since DATE]      your past review comments, to learn a review style
+  night candidates|start|tick|status|park|mode|stop|report   the night shift (myflow night --help)
 USAGE
 }
 
@@ -45,11 +46,13 @@ case $cmd in
   scan) exec "$PY" "$LIB/teardown.py" --scan "$@" ;;
   gh-check) exec bash "$LIB/gh-check.sh" "$@" ;;
   review-corpus) exec "$PY" "$LIB/review-corpus.py" "$@" ;;
+  night) exec "$PY" "$LIB/night.py" "$@" ;;
   hook)
     case ${1:-} in
       session-start) exec "$PY" "$LIB/session-start.py" ;;
       protect-bases) exec "$PY" "$LIB/protect-bases.py" ;;
-      *) echo "usage: myflow hook session-start|protect-bases" >&2; exit 2 ;;
+      night-guard) exec "$PY" "$LIB/night.py" guard ;;
+      *) echo "usage: myflow hook session-start|protect-bases|night-guard" >&2; exit 2 ;;
     esac ;;
   help|-h|--help) usage ;;
   *) echo "myflow: unknown command $cmd" >&2; usage >&2; exit 2 ;;
