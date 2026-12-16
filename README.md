@@ -124,6 +124,7 @@ myflow teardown --check|--run|--detach B/ID [--merge] [--discard] [--cancelled] 
 myflow scan <path>                        herdr workspaces, compose projects and processes of a worktree
 myflow gh-check [dir]                     gh installed (a repo's pinned version too) and logged in
 myflow pull <base>                        its default branch up to date with origin, before a new worktree
+myflow jobs [<base>|<path>]               where a base's tests run (local | ci), its CI and how to watch a run
 myflow repo <base> | trust <dir>
 myflow review-corpus <out.jsonl>          your past review comments, to learn your review style
 ```
@@ -142,8 +143,10 @@ myflow review-corpus <out.jsonl>          your past review comments, to learn yo
   "branch": {"ticket": "feat/{ticket}/{desc}", "adhoc": "feat/ad-hoc/{desc}"},
   "prefixes": {"base": "base:", "work": "work:", "talk": "talk:", "hub": "hub:"},
   "noise": [".husky/_/"],
+  "jobs": "local",
+  "jobs_guard": [],
   "bases": {
-    "api": {"build_panes": ["npm run dev"], "worktree_links": [".env"], "merge": "pr"},
+    "api": {"build_panes": ["npm run dev"], "worktree_links": [".env"], "merge": "pr", "jobs": "ci"},
     "notes": {"merge": "local", "writable": true}
   }
 }
@@ -153,6 +156,13 @@ Everything but `name` is optional. `driver` picks what myflow drives: `herdr` (t
 over herdr-core) or `auto` (Herdr.app when myflow runs in one of its terminals, else herdr). Per base: `build_panes` run in panes next to each new worktree, `worktree_links`
 are untracked files of the base (`.env`, local data) symlinked into every worktree, `merge` is `pr` (default for a
 GitHub origin) or `local`, `writable` lets sessions change the base itself (default: linked folders only).
+
+`jobs` says where a base's tests and builds run: `local` (the default) or `ci`, for the hub and per base (the base
+wins). In a `ci` base agents never run them on the machine: they push, watch the CI run (GitHub Actions, GitLab CI,
+Forgejo/Gitea, Bitbucket, CircleCI, ... detected from the checkout; `myflow jobs <base>` shows the watch commands)
+and report it, and a guard in the PreToolUse hook blocks the common test runners there (`pytest`, `npm test`,
+`go test`, `make check`, ...). `jobs_guard`, at hub level or per base, adds commands to block. See
+[HUB.md](HUB.md#jobs-local-or-ci).
 
 ## Several hubs on one machine
 

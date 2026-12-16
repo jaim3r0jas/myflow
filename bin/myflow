@@ -26,6 +26,7 @@ myflow <command> [args]          (run inside a hub: a folder with flow.json, or 
   version                         myflow's version (also --version)
   repo <base>                     owner/repo of a base's GitHub origin
   pull <base>                     its default branch up to date with origin (fast-forward only when linked)
+  jobs [<base>|<path>]            where a base's tests and builds run (local | ci), its CI and how to watch a run
   trust <dir>                     accept Claude's folder trust for a folder ahead of time
   root                            the hub's folder
   herdr <args>                    a herdr command through the hub's driver (herdr, or Herdr.app over herdr-core)
@@ -36,7 +37,7 @@ USAGE
 
 cmd=${1:-help}; [ $# -gt 0 ] && shift
 case $cmd in
-  init|install|doctor|root|env|repo|pull|trust|herdr|version|relink) exec "$PY" "$LIB/admin.py" "$cmd" "$@" ;;
+  init|install|doctor|root|env|repo|pull|trust|herdr|version|relink|jobs) exec "$PY" "$LIB/admin.py" "$cmd" "$@" ;;
   --version|-V) exec "$PY" "$LIB/admin.py" version ;;
   open) exec bash "$LIB/open.sh" "$@" ;;
   sync) exec "$PY" "$LIB/sync.py" "$@" ;;

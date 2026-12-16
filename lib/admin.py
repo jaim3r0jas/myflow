@@ -1,4 +1,4 @@
-"""myflow admin commands: init, install, doctor, root, env, repo, trust."""
+"""myflow admin commands: init, install, doctor, root, env, repo, trust, jobs."""
 import json
 import os
 import re
@@ -8,6 +8,7 @@ from pathlib import Path
 
 import flowlib
 import hcapp
+import jobs
 from flowlib import CURRENT, FLOW, Hub
 
 SKILLS = ["work-on", "wrap-up", "review"]
@@ -346,13 +347,34 @@ def doctor(args):
     for name in hub.base_names():
         kind = ("linked" if hub.is_linked(name) else "owned") + (" git" if hub.is_git(name) else " folder")
         print(f"    base {name}: {kind}, merge {hub.merge_mode(name) if hub.is_git(name) else '-'}, "
-              f"{'writable' if hub.writable(name) else 'read-only'}")
+              f"{'writable' if hub.writable(name) else 'read-only'}, jobs {hub.jobs_mode(name)}")
+        for good, text, fix in jobs.checks(hub.config, name, hub.base_path(name), hub.is_git(name)):
+            check(good, text, fix)
         gaps = flowlib.signing_gaps(hub.base_path(name)) if hub.is_git(name) else []
         if gaps:   # a warning, not a check: signing is a preference, myflow works without it
             print(f"--  base {name}: commits would not be signed ({', '.join(gaps)})")
+    for problem in jobs.problems(hub.config):
+        check(False, f"flow.json: {problem}", "fix flow.json")
     if "talk" in hub.config:
         print('--  flow.json "talk" is no longer read (talk items always get a tab of their own): remove it')
     sys.exit(0 if ok else 1)
+
+
+def jobs_cmd(args):
+    """myflow jobs [<base> | <path>]: where a base's tests and builds run (flow.json "jobs"), its CI and how to watch
+    a run. A path (default: here) is a worktree or folder of a base; its checkout's CI files are the ones read."""
+    hub = Hub()
+    arg = args[0] if args else "."
+    if arg in hub.base_names():
+        base, path = arg, hub.base_path(arg)
+    else:
+        where = jobs.locate(str(Path(arg).absolute()))
+        if not where or Path(where[0]) != hub.root:
+            sys.exit(f"usage: myflow jobs [<base> | <path in a base or worktree>] (bases: {', '.join(hub.base_names())})")
+        base, path = where[1], Path(arg).absolute()
+        top = flowlib.out("git", "-C", str(path), "rev-parse", "--show-toplevel")
+        path = Path(top) if top else path
+    print(jobs.describe(base, hub.jobs_mode(base), str(path)))
 
 
 def env(args):
@@ -399,6 +421,8 @@ def main():
         print(Hub().root)
     elif cmd == "env":
         env(args)
+    elif cmd == "jobs":
+        jobs_cmd(args)
     elif cmd == "herdr":
         herdr(args)
     elif cmd == "repo":   # myflow repo <base>: owner/repo of its GitHub origin

@@ -171,6 +171,10 @@ myflow sync --start <base>/<ITEM-ID>   # opens the worktree workspace under its 
                                         # its session named work:<label> (talk:<label> for a talk item)
 ```
 
+**Where its jobs run.** `myflow jobs <base>` prints the base's jobs mode (`flow.json` `jobs`: `local` or `ci`), the
+CI found in its checkout and the commands to watch a run. Put its output in the kickoff as it is (the hub rules'
+**Kickoff prompt**), one per base for a multi-base item.
+
 **Send the kickoff** once it printed `started <agent>`. Write the kickoff prompt to a file in the scratchpad first
 (it holds quotes and backticks), then:
 

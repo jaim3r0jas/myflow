@@ -103,8 +103,12 @@ names the sibling worktrees too. It must stand alone (the new session has none o
 - the plan record: once approved, the plan (files that change, order, the tests that prove it, mapped to the
   acceptance criteria) goes under `## Plan` in the item note, by its absolute path, and is kept current. It outlives
   the conversation: a resume, a hand-over or `wrap-up` reads it there,
-- the checks before it lands: the verification commands from the repo's `CLAUDE.md` and `/code-review` on the diff,
-  fixing what is real; with a PR, both summed up in a short `Verification` section of its description,
+- where its jobs run: what `myflow jobs <base>` prints (see **Jobs: local or CI**). In a `ci` base: never run tests
+  or builds that run tests on this machine; write the tests, push, watch the CI run in the background with the
+  commands it names, report the result in the session, fix a red run and push again,
+- the checks before it lands: the verification commands from the repo's `CLAUDE.md` (in a `ci` base, in CI) and
+  `/code-review` on the diff, fixing what is real; with a PR, both summed up in a short `Verification` section of its
+  description (in a `ci` base it cites the CI run, not local commands),
 - how it lands: a PR (`merge: pr`), or for a base with `merge: local`, commits on the item's branch that `wrap-up`
   fast-forwards into the base's checkout,
 - the wrap-up offer: once merged (or the work needs no code), offer `/wrap-up` in that session and run it only on the
@@ -159,8 +163,10 @@ still starts the item but says so and names the idle ones as candidates for `wra
   "branch": {"ticket": "feat/{ticket}/{desc}", "adhoc": "feat/ad-hoc/{desc}"},
   "prefixes": {"base": "base:", "work": "work:", "talk": "talk:", "hub": "hub:"},
   "noise": [".husky/_/"],              // untracked paths that are never pending work
+  "jobs": "local",                     // where tests and builds run: local | ci (CI only), per base too
+  "jobs_guard": [],                    // more commands the jobs guard blocks in ci bases, per base too
   "bases": {
-    "api":   {"build_panes": ["npm run dev"], "worktree_links": [".env"], "merge": "pr"},
+    "api":   {"build_panes": ["npm run dev"], "worktree_links": [".env"], "merge": "pr", "jobs": "ci"},
     "notes": {"merge": "local", "writable": true}
   }
 }
@@ -170,7 +176,8 @@ Per base: `build_panes` (commands run in panes split off a new worktree workspac
 files of the base's checkout, like `.env` or local data, symlinked into every worktree), `merge` (`pr`, the default
 for a GitHub origin; `local`, the default otherwise: `wrap-up` fast-forwards the branch into the base's checkout),
 `writable` (sessions may change the base itself: default for linked bases only), `default_branch` (the branch items
-start from and land in, when it isn't origin's HEAD: `develop` for a gitflow repo whose HEAD is `master`).
+start from and land in, when it isn't origin's HEAD: `develop` for a gitflow repo whose HEAD is `master`), `jobs` and
+`jobs_guard` (where its tests run, over the hub's own: see **Jobs: local or CI**).
 
 Each item has a note, `items/<base>/<ITEM-ID>.md`, written by `work-on` (or backfilled by `myflow sync`):
 
@@ -222,6 +229,32 @@ yours), keep what is decided under `## Notes` in that note.
   same way: fast-forwarded, never reset.
 - New base: clone it into `bases/<name>` (owned) or `ln -s <folder> bases/<name>` (linked). `myflow sync` opens
   its `base:<name>` workspace; add an entry to `flow.json` only for the options above.
+
+## Jobs: local or CI
+
+`jobs` in `flow.json` says where a base's jobs (tests, builds that run tests, lint suites) run: `local`, the
+default, on this machine; `ci`, in CI only. It is set for the hub and per base, and the base's own wins. A hub on a
+small machine (a Raspberry Pi) sets `"jobs": "ci"` once.
+
+In a `ci` base an agent never runs those jobs here. It writes the tests, commits and pushes, watches the CI run in
+the background (Bash with `run_in_background`, or a Monitor) and reports in its session which jobs passed or failed,
+with the failing logs summed up. A red run is fixed and pushed again, never worked around, and a PR's `Verification`
+cites the CI run. `myflow jobs <base>` (or a path in a worktree) prints the rule with the CI found in the checkout
+(GitHub Actions, GitLab CI, Forgejo/Gitea Actions, Bitbucket Pipelines, CircleCI, Azure, Jenkins, ...) and the
+commands to watch a run with it; a base whose CI is not GitHub Actions or GitLab falls back to the commit's or PR's
+statuses on its forge. With no CI config, or one that does not run the tests the work needs, the agent says so in its
+plan and proposes adding it.
+
+- The kickoff carries `myflow jobs <base>`; the SessionStart hook gives every session in a `ci` base's worktrees or
+  folder the same text (the hub's own sessions mark the base `(ci)` in the welcome).
+- `myflow doctor` prints each base's mode and fails a `ci` base with no CI config, or a `jobs` value that is neither.
+- The **jobs guard** (in the PreToolUse hook, `lib/jobs.py`) denies a Bash command, in a `ci` base's worktrees or
+  folder, that starts a known test runner or a build that runs tests: `pytest`, `python -m unittest`, `npm|pnpm|yarn|
+  bun test` (and `run test*`), `go test`, `cargo test`, `make|just test|check`, `tox`, `nox`, `act`, `jest`,
+  `vitest`, `mvn verify|package|install`, `gradle test|check|build`, ..., also behind `uv run`, `npx`, `env`,
+  `timeout` or `sh -c`. It is a heuristic, not a sandbox: everything else goes through. `jobs_guard` (hub level and
+  per base) adds commands, each a word prefix (`"just e2e"`, `"./scripts/test.sh"`; the first word may be a glob). A
+  denied command that runs no tests goes to the user, who decides; never work around the guard.
 
 ## Starting and finishing items
 

@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 import hcapp
+import jobs
 
 __version__ = "0.1.0"
 
@@ -92,7 +93,9 @@ DEFAULTS = {
     "branch": {"ticket": "feat/{ticket}/{desc}", "adhoc": "feat/ad-hoc/{desc}"},
     "prefixes": {"base": "base:", "work": "work:", "talk": "talk:", "hub": "hub:"},
     "noise": [".husky/_/"],        # untracked paths that never count as pending work
-    "bases": {},                   # per base: build_panes, worktree_links, merge ("pr" | "local"), writable
+    "jobs": "local",               # where tests and builds run: local (this machine) | ci (CI only); per base too
+    "jobs_guard": [],              # more commands the guard blocks in ci bases (lib/jobs.py); per base too
+    "bases": {},                   # per base: build_panes, worktree_links, merge ("pr" | "local"), writable, jobs
 }
 STATE_ORDER = {"blocked": 0, "done": 1, "working": 2, "unknown": 3, "idle": 4}
 
@@ -168,6 +171,10 @@ class Hub:
         """Whether sessions may change files in the base itself: by default only a linked folder of yours (an owned
         one is guarded by lib/protect-bases.py, which reads the same setting)."""
         return self.base_config(name).get("writable", self.is_linked(name))
+
+    def jobs_mode(self, name):
+        """Where a base's tests and builds run: "ci" (CI only, never on this machine) or "local" (lib/jobs.py)."""
+        return jobs.mode(self.config, name)
 
     def merge_mode(self, name):
         """How an item's branch lands: "pr" (merged on the forge) or "local" (fast-forwarded into the base)."""
