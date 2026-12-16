@@ -44,6 +44,9 @@ jobs:
           git config --global user.name "CI"
           git config --global user.email "ci@example.com"
           git config --global init.defaultBranch main
+          # no detached auto maintenance after a commit: it races the tests' cleanup of their temp repos
+          git config --global maintenance.auto false
+          git config --global gc.auto 0
       - name: Tests
         run: python3 -m unittest discover -s tests -v
 
@@ -97,7 +100,7 @@ jobs:
                    skills/work-on/SKILL.md skills/wrap-up/SKILL.md skills/review/SKILL.md; do
             ls $flow/$f >/dev/null || { echo "::error::$f missing from the wheel"; exit 1; }
           done
-          if ls $flow/lib/__pycache__ 2>/dev/null; then echo "::error::__pycache__ in the wheel"; exit 1; fi
+          if unzip -Z1 dist/*.whl | grep -E '__pycache__|\.pyc$'; then echo "::error::bytecode in the wheel"; exit 1; fi
       - name: The sdist builds the same wheel (Homebrew installs from it)
         run: |
           mkdir sdist && tar -xzf dist/*.tar.gz -C sdist --strip-components=1

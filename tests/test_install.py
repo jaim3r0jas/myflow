@@ -135,7 +135,9 @@ class ScriptBase(unittest.TestCase):
         (self.hub / "items" / "api" / "claude-md-backlog.md").write_text("# lessons\nitem: not a note\n")
         self.tree = self.hub / "work" / "api" / "retry-sync"
         self.tree.mkdir(parents=True)
-        git = lambda *a: subprocess.run(["git", "-C", str(self.tree), *a], check=True, capture_output=True)
+        # no auto maintenance: git would run it detached after the commit, racing the cleanup's rmtree
+        git = lambda *a: subprocess.run(["git", "-C", str(self.tree), "-c", "maintenance.auto=false", "-c", "gc.auto=0",
+                                         *a], check=True, capture_output=True)
         git("init", "-q", "-b", "feat/retry-sync")
         git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "start")
 
