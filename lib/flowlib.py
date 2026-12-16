@@ -20,7 +20,65 @@ from pathlib import Path
 
 import hcapp
 
-FLOW = Path(__file__).resolve().parent.parent       # the myflow checkout
+__version__ = "0.1.0"
+
+FLOW = Path(__file__).resolve().parent.parent       # this myflow install: a clone, or the installed package folder
+# The one path hubs point at (skill links, hooks, status line, the CLAUDE.md import): a link to the install in use,
+# so an upgrade, a reinstall or a moved clone never leaves a hub pointing at a folder that is gone.
+CURRENT = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "myflow" / "current"
+
+
+def stable_flow(flow=None):
+    """The path to link CURRENT to: FLOW, or the same folder through a path that outlives an upgrade when there is
+    one (Homebrew's opt/<name> instead of Cellar/<name>/<version>)."""
+    flow = Path(flow or FLOW)
+    parts = flow.parts
+    if "Cellar" in parts and len(parts) > parts.index("Cellar") + 2:
+        i = parts.index("Cellar")
+        opt = Path(*parts[:i], "opt", parts[i + 1], *parts[i + 3:])
+        if opt.exists() and opt.resolve() == flow.resolve():
+            return opt
+    return flow
+
+
+def relink(force=True, link=None):
+    """Point CURRENT at this install. Without force, only a link that is missing or whose target is gone changes.
+    Returns the new target, or None when nothing changed."""
+    link = Path(link or CURRENT)
+    target = stable_flow()
+    if not force and link.exists():
+        return None
+    if link.is_symlink() and os.readlink(link) == str(target):
+        return None
+    link.parent.mkdir(parents=True, exist_ok=True)
+    tmp = link.with_name(link.name + ".new")
+    if tmp.is_symlink() or tmp.exists():
+        tmp.unlink()
+    tmp.symlink_to(target)
+    tmp.replace(link)
+    return target
+
+
+def current_target(link=None):
+    """Where CURRENT points (None without a link), and whether that folder is there."""
+    link = Path(link or CURRENT)
+    if not link.is_symlink():
+        return None, False
+    return os.readlink(link), link.exists()
+
+
+def version():
+    """myflow's version, and in a clone what `git describe` says."""
+    text = f"myflow {__version__}"
+    if (FLOW / ".git").exists():
+        try:
+            desc = subprocess.run(["git", "-C", str(FLOW), "describe", "--tags", "--always", "--dirty"],
+                                  capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            desc = ""
+        if desc:
+            text += f" ({desc})"
+    return text
 CONFIG_NAME = "flow.json"
 
 DEFAULTS = {

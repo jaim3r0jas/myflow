@@ -37,7 +37,8 @@ class InstallTest(unittest.TestCase):
     def install(self):
         """Run install against the temp Claude home (myflow already on PATH), returning what it printed."""
         out = io.StringIO()
-        with mock.patch("admin.shutil.which", return_value="/usr/local/bin/myflow"), contextlib.redirect_stdout(out):
+        with mock.patch("admin.shutil.which", return_value="/usr/local/bin/myflow"), contextlib.redirect_stdout(out), \
+                mock.patch.object(flowlib, "CURRENT", self.tmp / "share" / "myflow" / "current"):
             admin.install([], SimpleNamespace(claude_home=self.home, root=self.root))
         return out.getvalue()
 
@@ -46,7 +47,7 @@ class InstallTest(unittest.TestCase):
         settings = json.loads(self.settings.read_text())
         self.assertEqual(settings["statusLine"], admin.STATUSLINE)
         self.assertEqual(settings["statusLine"]["refreshInterval"], 1)
-        self.assertIn(str(SCRIPT), settings["statusLine"]["command"])
+        self.assertIn(str(flowlib.CURRENT / "lib" / "statusline.sh"), settings["statusLine"]["command"])
         self.assertTrue(admin.has_hook(settings, "PreToolUse", admin.PROTECT))
         self.assertTrue(admin.has_hook(settings, "SessionStart", admin.SESSION_START))
         self.assertFalse(self.hub_settings.exists())

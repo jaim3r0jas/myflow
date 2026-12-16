@@ -1,5 +1,8 @@
 # myflow
 
+[![CI](https://github.com/jaim3r0jas/myflow/actions/workflows/ci.yml/badge.svg)](https://github.com/jaim3r0jas/myflow/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/myflow)](https://pypi.org/project/myflow/)
+
 Run many pieces of work in parallel with [Claude Code](https://claude.com/claude-code), one session per piece of
 work, without losing track of any of them.
 
@@ -47,20 +50,25 @@ The full rules every hub session follows are in [HUB.md](HUB.md).
 
 macOS or Linux with `git`, `python3` (3.9+), [herdr](https://herdr.dev) (or Herdr.app and its herdr-core, `hc`: see
 **Herdr.app** in [HUB.md](HUB.md)), [Claude Code](https://claude.com/claude-code),
-`jq` and `lsof`; [`gh`](https://cli.github.com) for bases on GitHub (PRs and reviews); `docker` only if your items
-start compose stacks.
+`jq` and `lsof`; [`gh`](https://cli.github.com) 2.40 or later for bases on GitHub (PRs and reviews); `docker` only if
+your items start compose stacks. The Homebrew formula brings `git`, `jq`, `gh` and Python with it.
 
 ## Install
 
 ```bash
-git clone https://github.com/jaim3r0jas/myflow ~/myflow
-~/myflow/bin/myflow init ~/hub --name my-hub     # creates the hub, links the skills, puts myflow on PATH
+uv tool install myflow          # or: pipx install myflow, or: brew install jaim3r0jas/tap/myflow
+myflow init ~/hub --name my-hub   # creates the hub, links the skills
 cd ~/hub
 git clone git@github.com:acme/api.git bases/api   # a base the hub owns
 ln -s ~/notes bases/notes                         # a folder of yours
 myflow doctor                                    # what is missing
 myflow open                                      # start herdr with the hub mirrored in it
 ```
+
+To work on myflow itself, run it from a clone instead: `git clone https://github.com/jaim3r0jas/myflow ~/myflow`,
+then `~/myflow/bin/myflow init ~/hub` (or `~/myflow/bin/myflow install` in an existing hub), which also links
+`~/.local/bin/myflow` when no `myflow` is on PATH. Tests run with `python3 -m unittest discover -s tests`; CI runs
+them on Linux and macOS.
 
 In herdr's hub workspace, run `claude`: the first reply shows what is active and how to start an item. The first tab
 of a base's workspace (`base:api`) is a hub session too, for that base: `/work-on retry failed syncs` there means
@@ -84,11 +92,29 @@ model, the context used; on the right the hub's active items against `wip_limit`
 with the time to their reset, and the clock. A `statusLine` you set yourself is never replaced: remove it and run
 `myflow install` to switch to myflow's.
 
+### Upgrades
+
+```bash
+uv tool upgrade myflow          # or: pipx upgrade myflow, brew upgrade myflow, git pull in a clone
+myflow doctor                   # in each hub: flags anything still pointing at an old install
+```
+
+Everything a hub keeps (the skill links, the hooks and status line in `settings.json`, the `@.../HUB.md` import in
+its `CLAUDE.md`) points through one link, `~/.local/share/myflow/current` (under `$XDG_DATA_HOME` when set), to the
+myflow in use. `myflow install` points it at the myflow it runs from, and moves a hub set up from another install
+(or from theflow, myflow's former name) over to it; when an upgrade removes the folder the link names, the next
+`myflow` command points it at the new one.
+
+### Coming from theflow
+
+theflow is now myflow. In each hub, with myflow installed: `myflow install` (the hooks, status line, skill links and
+the `CLAUDE.md` import move over), then `myflow doctor`. A clone's `bin/theflow` still runs myflow for one release.
+
 ## Commands
 
 ```
 myflow init <dir> [--name N] [--claude-home DIR] [--herdr-session S] [--no-install]
-myflow install | doctor | root
+myflow install | doctor | root | version
 myflow open [herdr args]                  start or attach herdr; resume every item after a restart
 myflow sync [--start B/ID] [--resume]     mirror bases and items into herdr; start or resume an item's Claude
 myflow status                             items with agent state, idle and stuck ones, closings, WIP count

@@ -3,6 +3,12 @@
 set -euo pipefail
 SELF=$0; while [ -L "$SELF" ]; do L=$(readlink "$SELF"); case $L in /*) SELF=$L ;; *) SELF=$(dirname "$SELF")/$L ;; esac; done
 LIB=$(cd "$(dirname "$SELF")/../lib" && pwd -P)
+# The Python lib/*.py run on: the one an installed `myflow` started with, else python3 from PATH
+PY=python3; [ -n "${MYFLOW_PYTHON:-}" ] && [ -x "$MYFLOW_PYTHON" ] && PY=$MYFLOW_PYTHON
+export MYFLOW_PYTHON=$PY
+# Hubs point through this link; an upgrade that removed the folder it named is healed on the next myflow command
+CUR=${XDG_DATA_HOME:-$HOME/.local/share}/myflow/current
+if [ -L "$CUR" ] && [ ! -e "$CUR" ]; then "$PY" "$LIB/admin.py" relink >&2 || true; fi
 
 usage() {
   cat <<'USAGE'
@@ -17,6 +23,7 @@ myflow <command> [args]          (run inside a hub: a folder with flow.json, or 
   teardown --check|--run|--detach B/ID [opts]   inventory or remove an item (wrap-up's mechanical half)
   scan <path> [herdr|compose|proc]               what runs from a worktree
   gh-check [dir]                  gh installed and logged in there
+  version                         myflow's version (also --version)
   repo <base>                     owner/repo of a base's GitHub origin
   pull <base>                     its default branch up to date with origin (fast-forward only when linked)
   trust <dir>                     accept Claude's folder trust for a folder ahead of time
@@ -29,18 +36,19 @@ USAGE
 
 cmd=${1:-help}; [ $# -gt 0 ] && shift
 case $cmd in
-  init|install|doctor|root|env|repo|pull|trust|herdr) exec python3 "$LIB/admin.py" "$cmd" "$@" ;;
-  open) exec "$LIB/open.sh" "$@" ;;
-  sync) exec python3 "$LIB/sync.py" "$@" ;;
-  status) exec python3 "$LIB/sync.py" --status "$@" ;;
-  teardown) exec python3 "$LIB/teardown.py" "$@" ;;
-  scan) exec python3 "$LIB/teardown.py" --scan "$@" ;;
-  gh-check) exec "$LIB/gh-check.sh" "$@" ;;
-  review-corpus) exec python3 "$LIB/review-corpus.py" "$@" ;;
+  init|install|doctor|root|env|repo|pull|trust|herdr|version|relink) exec "$PY" "$LIB/admin.py" "$cmd" "$@" ;;
+  --version|-V) exec "$PY" "$LIB/admin.py" version ;;
+  open) exec bash "$LIB/open.sh" "$@" ;;
+  sync) exec "$PY" "$LIB/sync.py" "$@" ;;
+  status) exec "$PY" "$LIB/sync.py" --status "$@" ;;
+  teardown) exec "$PY" "$LIB/teardown.py" "$@" ;;
+  scan) exec "$PY" "$LIB/teardown.py" --scan "$@" ;;
+  gh-check) exec bash "$LIB/gh-check.sh" "$@" ;;
+  review-corpus) exec "$PY" "$LIB/review-corpus.py" "$@" ;;
   hook)
     case ${1:-} in
-      session-start) exec python3 "$LIB/session-start.py" ;;
-      protect-bases) exec python3 "$LIB/protect-bases.py" ;;
+      session-start) exec "$PY" "$LIB/session-start.py" ;;
+      protect-bases) exec "$PY" "$LIB/protect-bases.py" ;;
       *) echo "usage: myflow hook session-start|protect-bases" >&2; exit 2 ;;
     esac ;;
   help|-h|--help) usage ;;

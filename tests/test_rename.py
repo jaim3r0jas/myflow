@@ -41,7 +41,8 @@ class InstallOverTheflow(unittest.TestCase):
 
     def install(self):
         out = io.StringIO()
-        with mock.patch("admin.shutil.which", return_value="/usr/local/bin/myflow"), contextlib.redirect_stdout(out):
+        with mock.patch("admin.shutil.which", return_value="/usr/local/bin/myflow"), contextlib.redirect_stdout(out), \
+                mock.patch.object(flowlib, "CURRENT", self.tmp / "share" / "myflow" / "current"):
             admin.install([], SimpleNamespace(claude_home=self.home, root=self.root))
         return out.getvalue()
 

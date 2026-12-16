@@ -68,3 +68,47 @@ jobs:
           if git grep -nE '/(home|Users)/[A-Za-z0-9_][A-Za-z0-9_.-]*' -- . ':!.github/workflows/ci.yml'; then
             echo "::error::a personal path is tracked (use ~ or a placeholder)"; exit 1
           fi
+
+  package:
+    name: package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - name: Build the wheel and the sdist
+        run: uv build
+      - name: Install the wheel as a tool, as a user would
+        run: |
+          uv tool install dist/*.whl
+          uv tool dir --bin >> "$GITHUB_PATH"
+      - name: It runs
+        run: |
+          myflow --version
+          myflow help | grep -q '^myflow <command>'
+          test "$(myflow --version | cut -d' ' -f2)" = "$(python3 -c 'import re; print(re.search(r"__version__ = \"(.+)\"", open("lib/flowlib.py").read())[1])')"
+      - name: The install folder holds what hubs point at
+        run: |
+          flow=$(uv tool dir)/myflow/lib/python3*/site-packages/myflow
+          for f in bin/myflow lib/flowlib.py lib/statusline.sh lib/open.sh HUB.md templates/CLAUDE.md \
+                   skills/work-on/SKILL.md skills/wrap-up/SKILL.md skills/review/SKILL.md; do
+            ls $flow/$f >/dev/null || { echo "::error::$f missing from the wheel"; exit 1; }
+          done
+          if ls $flow/lib/__pycache__ 2>/dev/null; then echo "::error::__pycache__ in the wheel"; exit 1; fi
+      - name: The sdist builds the same wheel (Homebrew installs from it)
+        run: |
+          mkdir sdist && tar -xzf dist/*.tar.gz -C sdist --strip-components=1
+          (cd sdist && uv build --wheel --out-dir ../sdist-dist)
+          diff <(unzip -Z1 dist/*.whl | sort) <(unzip -Z1 sdist-dist/*.whl | sort)
+      - name: A hub installs from the package and points through the stable link
+        run: |
+          export HOME=$RUNNER_TEMP/home; mkdir -p "$HOME"
+          myflow init "$HOME/hub" --name ci-hub
+          test -L "$HOME/.local/share/myflow/current"
+          test -f "$HOME/.local/share/myflow/current/HUB.md"
+          grep -qx '@~/.local/share/myflow/current/HUB.md' "$HOME/hub/CLAUDE.md"
+          grep -q '.local/share/myflow/current/bin/myflow\\" hook protect-bases' "$HOME/.claude/settings.json"
+          test -f "$HOME/.claude/skills/work-on/SKILL.md"

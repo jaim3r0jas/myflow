@@ -8,12 +8,45 @@ from pathlib import Path
 
 import flowlib
 import hcapp
-from flowlib import FLOW, Hub
+from flowlib import CURRENT, FLOW, Hub
 
 SKILLS = ["work-on", "wrap-up", "review"]
-PROTECT = f'"{FLOW}/bin/myflow" hook protect-bases'
-SESSION_START = f'"{FLOW}/bin/myflow" hook session-start'
-STATUSLINE = {"type": "command", "command": f'bash "{FLOW}/lib/statusline.sh"', "refreshInterval": 1}
+# Everything a hub keeps points through CURRENT (a link to the install in use), never into an install itself
+PROTECT = f'"{CURRENT}/bin/myflow" hook protect-bases'
+SESSION_START = f'"{CURRENT}/bin/myflow" hook session-start'
+STATUSLINE = {"type": "command", "command": f'bash "{CURRENT}/lib/statusline.sh"', "refreshInterval": 1}
+IMPORT_LINE = re.compile(r"^@(\S+)/HUB\.md[ \t]*$", re.M)
+
+
+def tilde(path):
+    """path as ~/... when it is under the home folder (how a hub's CLAUDE.md imports HUB.md)."""
+    try:
+        return "~/" + str(Path(path).relative_to(Path.home()))
+    except ValueError:
+        return str(path)
+
+
+def hub_import():
+    """The line a hub's CLAUDE.md imports the rules with."""
+    return f"@{tilde(CURRENT)}/HUB.md"
+
+
+def is_our_hub_md(folder):
+    """An imported <folder>/HUB.md that is myflow's (or theflow's) rules: its first line says so, or it is gone and
+    the folder is named like an install."""
+    path = Path(os.path.expanduser(folder)) / "HUB.md"
+    try:
+        with path.open() as f:
+            return f.readline().startswith(("# myflow hub rules", "# theflow hub rules"))
+    except OSError:
+        return re.search(r"(my|the)flow", folder) is not None
+
+
+def stale_imports(text):
+    """Lines of a hub's CLAUDE.md importing myflow's (or theflow's) HUB.md from anywhere but CURRENT."""
+    ok = {hub_import(), f"@{CURRENT}/HUB.md"}
+    return [m.group(0).strip() for m in IMPORT_LINE.finditer(text)
+            if m.group(0).strip() not in ok and is_our_hub_md(m.group(1))]
 
 
 def load_json(path):
@@ -120,11 +153,11 @@ def init(args):
     name = json.loads(config.read_text()).get("name", name)
     claude_md = root / "CLAUDE.md"
     if not claude_md.exists():
-        text = (FLOW / "templates" / "CLAUDE.md").read_text().replace("{{name}}", name).replace("{{flow}}", str(FLOW))
+        text = (FLOW / "templates" / "CLAUDE.md").read_text().replace("{{name}}", name).replace("{{flow}}", tilde(CURRENT))
         claude_md.write_text(text)
         print(f"+ {claude_md} (fill in its own sections)")
     else:
-        print(f"= {claude_md} kept: make sure it imports @{FLOW}/HUB.md")
+        print(f"= {claude_md} kept: make sure it imports {hub_import()}")
     hub = Hub(root)
     trusted = hub.trust(root)
     if trusted:
@@ -144,13 +177,16 @@ def install(args, hub=None):
     sessions (lib/session-start.py); a copy left in the hub's own .claude/settings.json (older myflow) is removed,
     so the hub root never greets twice."""
     hub = hub or Hub()
+    target = flowlib.relink()
+    if target:
+        print(f"~ {flowlib.CURRENT} -> {target} (the install every hub points at)")
     home = hub.claude_home
     skills = home / "skills"
     skills.mkdir(parents=True, exist_ok=True)
     for name in SKILLS:
-        link, target = skills / name, FLOW / "skills" / name
+        link, target = skills / name, CURRENT / "skills" / name
         if link.is_symlink():
-            if link.resolve() == target.resolve():
+            if os.readlink(link) == str(target):
                 continue
             print(f"~ {link} pointed to {os.readlink(link)}; now {target}")
             link.unlink()
@@ -191,11 +227,19 @@ def install(args, hub=None):
         print(f"= {settings_path} has a statusLine of its own: left alone (myflow's: {STATUSLINE['command']})")
     if changed:
         save_json(settings_path, settings)
+    claude_md = Path(hub.root) / "CLAUDE.md"
+    old = stale_imports(claude_md.read_text()) if claude_md.exists() else []
+    if old:
+        text = claude_md.read_text()
+        for line in old:
+            text = re.sub(rf"^{re.escape(line)}[ \t]*$", lambda _: hub_import(), text, flags=re.M)
+        claude_md.write_text(text)
+        print(f"~ {claude_md}: imports {hub_import()} (was {', '.join(old)})")
     bin_dir = Path.home() / ".local" / "bin"
     exe = bin_dir / "myflow"
     if not shutil.which("myflow") and not exe.exists():
         bin_dir.mkdir(parents=True, exist_ok=True)
-        exe.symlink_to(FLOW / "bin" / "myflow")
+        exe.symlink_to(CURRENT / "bin" / "myflow")
         print(f"+ {exe}" + ("" if str(bin_dir) in os.environ.get("PATH", "").split(":") else
                             f" (add {bin_dir} to PATH)"))
 
@@ -225,11 +269,19 @@ def doctor(args):
     check(root, f"inside a hub ({root})" if root else "inside a hub", "cd into one, or myflow init <dir>")
     if not root:
         sys.exit(1)
+    target, there = flowlib.current_target()
+    check(there, f"{CURRENT} -> {target}" if target else f"{CURRENT} (the link hubs point through)",
+          "myflow install")
+    if there and Path(target).resolve() != FLOW.resolve():
+        print(f"--  {CURRENT} points to {target}, not to this myflow ({FLOW}): `myflow install` with the one you "
+              "want")
     home = hub.claude_home
     for name in SKILLS:
         link = home / "skills" / name
-        check(link.is_symlink() and link.resolve() == (FLOW / "skills" / name).resolve(),
-              f"skill {name} linked in {home / 'skills'}", "myflow install")
+        check(link.is_symlink() and os.readlink(link) == str(CURRENT / "skills" / name) and link.exists(),
+              f"skill {name} linked in {home / 'skills'}"
+              + (f" (now to {os.readlink(link)})" if link.is_symlink() and os.readlink(link) != str(
+                  CURRENT / "skills" / name) else ""), "myflow install")
     settings = load_json(home / "settings.json")
     stale = stale_hooks(settings, "PreToolUse", PROTECT, is_our_protect)
     check(has_hook(settings, "PreToolUse", PROTECT) and not stale,
@@ -250,10 +302,12 @@ def doctor(args):
           or not remove_hooks(load_json(hub_settings), "SessionStart", is_our_session_start),
           f"no SessionStart hook left in {hub_settings} (the hub root would greet twice)", "myflow install")
     claude_md = root / "CLAUDE.md"
-    imports = {f"@{FLOW}/HUB.md"} | ({f"@~/{FLOW.relative_to(Path.home())}/HUB.md"}
-                                      if FLOW.is_relative_to(Path.home()) else set())
-    check(claude_md.exists() and any(i in claude_md.read_text() for i in imports), "CLAUDE.md imports myflow's HUB.md",
-          f"add the line @{FLOW}/HUB.md")
+    text = claude_md.read_text() if claude_md.exists() else ""
+    old = stale_imports(text)
+    lines = {m.group(0).strip() for m in IMPORT_LINE.finditer(text)}
+    check(lines & {hub_import(), f"@{CURRENT}/HUB.md"} and not old,
+          "CLAUDE.md imports myflow's HUB.md" + (f" (from elsewhere: {', '.join(old)})" if old else ""),
+          "myflow install" if old else f"add the line {hub_import()}")
     if hub.driver == "app":
         check(hub.herdr_running(), "herdr-core running (driving Herdr.app: this runs in one of its terminals, or "
               "flow.json sets driver app)", "hc server status")
@@ -306,6 +360,12 @@ def main():
         install(args)
     elif cmd == "doctor":
         doctor(args)
+    elif cmd == "version":
+        print(flowlib.version())
+    elif cmd == "relink":   # bin/myflow, when CURRENT points to a folder that is gone (an upgrade removed it)
+        target = flowlib.relink(force="--force" in args)
+        if target:
+            print(f"{CURRENT} -> {target}")
     elif cmd == "root":
         print(Hub().root)
     elif cmd == "env":
