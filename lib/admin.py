@@ -264,9 +264,16 @@ def install(args, hub=None):
         print(f"~ {claude_md}: imports {hub_import()} (was {', '.join(old)})")
     bin_dir = Path.home() / ".local" / "bin"
     exe = bin_dir / "myflow"
-    if not shutil.which("myflow") and not exe.exists():
+    target = CURRENT / "bin" / "myflow"
+    if exe.is_symlink() and not exe.exists() and os.readlink(exe) != str(target):
+        # a link whose target is gone (a clone moved after it was linked): `which` skips it, `exists()` follows it
+        old = os.readlink(exe)
+        exe.unlink()
+        exe.symlink_to(target)
+        print(f"~ {exe} pointed to {old}, which is gone; now {target}")
+    elif not shutil.which("myflow") and not exe.is_symlink() and not exe.exists():
         bin_dir.mkdir(parents=True, exist_ok=True)
-        exe.symlink_to(CURRENT / "bin" / "myflow")
+        exe.symlink_to(target)
         print(f"+ {exe}" + ("" if str(bin_dir) in os.environ.get("PATH", "").split(":") else
                             f" (add {bin_dir} to PATH)"))
 

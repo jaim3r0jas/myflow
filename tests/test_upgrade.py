@@ -172,6 +172,53 @@ class InstallKeepsTheMachinesMyflow(Base):
         self.assertEqual(os.readlink(self.link), str(flowlib.FLOW))
 
 
+class InstallBinMyflow(Base):
+    """install puts ~/.local/bin/myflow on PATH: it heals a dangling link there, and leaves the user's own alone."""
+
+    def setUp(self):
+        super().setUp()
+        self.home = self.tmp / "home"
+        self.exe = self.home / ".local" / "bin" / "myflow"
+        self.exe.parent.mkdir(parents=True)
+        self.target = str(admin.CURRENT / "bin" / "myflow")
+
+    def install(self):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                mock.patch("admin.shutil.which", return_value=None), contextlib.redirect_stdout(out):
+            admin.install([], SimpleNamespace(claude_home=self.tmp / "claude-home", root=self.tmp / "hub"))
+        return out.getvalue()
+
+    def test_nothing_there_links_it(self):
+        self.exe.parent.rmdir()
+        out = self.install()
+        self.assertEqual(os.readlink(self.exe), self.target)
+        self.assertIn(f"+ {self.exe}", out)
+
+    def test_a_dangling_link_is_replaced_and_said(self):
+        gone = self.tmp / "moved-clone" / "bin" / "myflow"
+        self.exe.symlink_to(gone)
+        out = self.install()
+        self.assertEqual(os.readlink(self.exe), self.target)
+        self.assertIn(f"~ {self.exe} pointed to {gone}, which is gone; now {self.target}", out)
+        self.assertNotIn(str(gone), self.install())                    # a second install changes nothing
+
+    def test_a_file_of_the_users_stays(self):
+        self.exe.write_text("#!/bin/sh\necho mine\n")
+        out = self.install()
+        self.assertFalse(self.exe.is_symlink())
+        self.assertEqual(self.exe.read_text(), "#!/bin/sh\necho mine\n")
+        self.assertNotIn(str(self.exe), out)
+
+    def test_a_working_link_of_the_users_stays(self):
+        mine = self.tmp / "my-myflow"
+        mine.write_text("#!/bin/sh\n")
+        self.exe.symlink_to(mine)
+        out = self.install()
+        self.assertEqual(os.readlink(self.exe), str(mine))
+        self.assertNotIn(str(self.exe), out)
+
+
 class Launcher(Base):
     """Hooks start from the launcher next to CURRENT: it heals a dangling link, and the guard fails closed."""
 
