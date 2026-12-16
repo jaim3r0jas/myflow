@@ -51,7 +51,7 @@ The full rules every hub session follows are in [HUB.md](HUB.md).
 
 macOS or Linux with `git`, `python3` (3.9+), [herdr](https://herdr.dev) (or Herdr.app and its herdr-core, `hc`: see
 **Herdr.app** in [HUB.md](HUB.md)), [Claude Code](https://claude.com/claude-code),
-`jq` and `lsof`; [`gh`](https://cli.github.com) 2.40 or later for bases on GitHub (PRs and reviews); `docker` only if
+`jq` and `lsof`; [`gh`](https://cli.github.com) for bases on GitHub (PRs and reviews); `docker` only if
 your items start compose stacks. The Homebrew formula brings `git`, `jq`, `gh` and Python with it.
 
 ## Install

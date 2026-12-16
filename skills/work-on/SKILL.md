@@ -39,7 +39,8 @@ myflow gh-check     # gh runs and its login is valid (installs a missing pinned 
 **gh first** (any base on GitHub). Every session after this one relies on `gh` (PRs, reviews, wrap-ups). If
 `myflow gh-check` exits 2 (not logged in, login expired, or an account that can't read the repo), stop and ask the
 user to run the command it prints (`! gh auth login ...`, it opens the browser), then check again; never log in for
-them or work around it. Exit 1 (gh doesn't run): pass on its message and stop.
+them or work around it. Exit 1 (gh doesn't run) or 3 (gh failed for another reason: network, GitHub down):
+pass on its message and stop; it is no login problem, so never ask for a login then.
 
 The status ends with a line counting the active items against `wip_limit`, and flags items nobody touched for
 `stale_days` (`[idle 9d: wrap up or cancel?]`). Starting more items than the user can review only moves the queue to
