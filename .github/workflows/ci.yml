@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.9", "3.x"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Tools the tests use
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then command -v jq >/dev/null || brew install jq; fi
+          git --version; jq --version; python --version
+      - name: Git identity for the test repos
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+          git config --global init.defaultBranch main
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: py_compile
+        run: python -m py_compile lib/*.py tests/*.py
+      - name: ruff (syntax errors and pyflakes)
+        run: pipx run ruff check --select E9,F lib tests
+      - name: shellcheck
+        run: shellcheck bin/* lib/*.sh
+      - name: No personal paths in tracked files
+        run: |
+          if git grep -nE '/(home|Users)/[A-Za-z0-9_][A-Za-z0-9_.-]*' -- . ':!.github/workflows/ci.yml'; then
+            echo "::error::a personal path is tracked (use ~ or a placeholder)"; exit 1
+          fi
