@@ -1,12 +1,12 @@
-# theflow hub rules
+# myflow hub rules
 
-This folder is a **theflow hub**: a workspace for running several pieces of work in parallel, each with its own
+This folder is a **myflow hub**: a workspace for running several pieces of work in parallel, each with its own
 Claude session in [herdr](https://herdr.dev). It holds **bases** (the repos and folders the work happens in) and
 creates **items**, one per piece of work. The hub's own `CLAUDE.md` imports these rules and adds its own (its name,
 its bases, its tickets and conventions); where the two differ, the hub's own rules win.
 
-Every command below runs from the hub root (`theflow root` prints it; start Bash calls with `cd "$(theflow root)" &&`
-when your session is elsewhere). `theflow help` lists the commands.
+Every command below runs from the hub root (`myflow root` prints it; start Bash calls with `cd "$(myflow root)" &&`
+when your session is elsewhere). `myflow help` lists the commands.
 
 ## Items
 
@@ -30,7 +30,7 @@ base's folder: a request there that names no base is for that base. A linked bas
 not the hub's, so the SessionStart hook points such a session at these rules; the base's `CLAUDE.md` is for the item
 sessions of that base. Every other session in a base (talk tabs, later tabs) and every session outside herdr in a
 base folder is not a hub session.
-The SessionStart hook (in the hub's Claude home: `theflow install` registers it) names the herdr tab
+The SessionStart hook (in the hub's Claude home: `myflow install` registers it) names the herdr tab
 `hub:<random slug>` in the hub root, `hub:<base>` in a base's first tab (unless the user named the tab), and gives the
 session the tab's name as its title, so several hubs are told apart.
 
@@ -38,7 +38,7 @@ session the tab's name as its title, so several hubs are told apart.
 
 In a hub session (the hub root or a base workspace's first tab, never `work/<base>/<ITEM-ID>`), your **first reply of
 the session must start with the welcome below**, whatever the user's first message is. Fill the bases from `ls bases`
-and the Active lines from `theflow status` (the SessionStart hook passes its output; outside herdr use `ls work/*`):
+and the Active lines from `myflow status` (the SessionStart hook passes its output; outside herdr use `ls work/*`):
 blocked agents first, one short line each, e.g. `retry-sync (blocked)`, items flagged as idle with their days, and the
 count against the WIP limit from the status's last line. If the status has `closed` lines (items wrapped up since the
 last hub session, from `items/inbox.md`), add one `Closed:` line with them, and name any closing that left something
@@ -70,7 +70,7 @@ Bases:  api, web                      (several: on api,web)
 Active (3, limit 6): retry-sync (blocked), dark-mode (working), docs-fix (idle 9d)
 Closed: export-csv (self, done)
 
-Jump to an item's session with `theflow herdr agent focus <short-name>`, or alt+1..9 in the sidebar's agent panel.
+Jump to an item's session with `myflow herdr agent focus <short-name>`, or alt+1..9 in the sidebar's agent panel.
 ```
 
 How to handle `/work-on <what> on <base>` (details in the skill):
@@ -80,14 +80,14 @@ How to handle `/work-on <what> on <base>` (details in the skill):
 - A description: if the hub's **Tickets** section asks for a ticket per piece of work, look for one or draft one
   for the user to approve; otherwise `<ITEM-ID>` is a short kebab-case slug of the description.
 - An existing `<ITEM-ID>`: resume it, create nothing.
-- An agent no item claims (`theflow status` lists it with its session id): adopt it as a talk item.
+- An agent no item claims (`myflow status` lists it with its session id): adopt it as a talk item.
 - `<base>` is a folder in `bases/`; several, comma-separated, mean one worktree per base with the same `<ITEM-ID>`.
 - Then **stop**. Do not start the actual work in the hub session. Send the **kickoff prompt** to the new agent and
   reply with the worktree path(s) (or the talk item's tab), the herdr label(s), the agent name(s) and the kickoff.
 
 ### Kickoff prompt (every new item)
 
-Inside herdr, `work-on` sends it to the item's agent (`theflow herdr agent prompt <short-name> "<kickoff>"`, no `--wait`)
+Inside herdr, `work-on` sends it to the item's agent (`myflow herdr agent prompt <short-name> "<kickoff>"`, no `--wait`)
 and also shows it in its reply, in its own fenced code block, as a fallback. Outside herdr, end the reply with it,
 ready to paste into a new `claude` session in the worktree. One prompt per worktree; for a multi-base item, each
 names the sibling worktrees too. It must stand alone (the new session has none of the hub's context) and include:
@@ -97,7 +97,7 @@ names the sibling worktrees too. It must stand alone (the new session has none o
 - where it runs: the base, the worktree path, the branch, and the branch it was cut from,
 - for a multi-base item: the other worktrees (`work/<base>/<ITEM-ID>`) and what part of the work lives there,
 - anything learned in the hub session that matters (constraints, related items, open questions),
-- the gh check (bases on GitHub): run `theflow gh-check` first, and again whenever a `gh` command fails; a login
+- the gh check (bases on GitHub): run `myflow gh-check` first, and again whenever a `gh` command fails; a login
   problem goes to the user (the command it prints opens the browser), never worked around,
 - how to start: read the ticket (if any), explore the relevant code, then propose a plan and wait for approval,
 - the plan record: once approved, the plan (files that change, order, the tests that prove it, mapped to the
@@ -120,13 +120,13 @@ worktree, plan record and landing:
 - the way out: if the work needs changes it cannot make, stop and say so, for the hub to start a code item,
 - the wrap-up offer: once the question is answered or the task done, offer `/wrap-up`; run it only on the user's yes.
 
-For a resumed item, `theflow sync --start` resumes its recorded Claude conversation and no kickoff is sent. Only
+For a resumed item, `myflow sync --start` resumes its recorded Claude conversation and no kickoff is sent. Only
 when there is no recorded conversation, send a short kickoff to pick up where it left off (the note's `## Plan` or
 `## Notes` first, then `git log`, `git status` and the open PR).
 
 ### How many items at once
 
-The limit is how many streams you can review properly, not how many agents can run. `theflow status` flags items
+The limit is how many streams you can review properly, not how many agents can run. `myflow status` flags items
 idle for `stale_days` and ends with the count against `wip_limit` (both in `flow.json`). Over the limit, `work-on`
 still starts the item but says so and names the idle ones as candidates for `wrap-up`.
 
@@ -154,7 +154,7 @@ still starts the item but says so and names the idle ones as candidates for `wra
   "herdr_session": "",                 // a named herdr session ("" = the default one)
   "driver": "auto",                    // herdr | app (Herdr.app) | auto: app inside a Herdr.app terminal
   "claude_home": "",                   // CLAUDE_CONFIG_DIR for the hub's sessions ("" = ~/.claude)
-  "remote_control_prefix": "",         // prefix of unnamed Remote Control sessions under `theflow open`
+  "remote_control_prefix": "",         // prefix of unnamed Remote Control sessions under `myflow open`
   "wip_limit": 6, "stale_days": 7,
   "branch": {"ticket": "feat/{ticket}/{desc}", "adhoc": "feat/ad-hoc/{desc}"},
   "prefixes": {"base": "base:", "work": "work:", "talk": "talk:", "hub": "hub:"},
@@ -172,7 +172,7 @@ for a GitHub origin; `local`, the default otherwise: `wrap-up` fast-forwards the
 `writable` (sessions may change the base itself: default for linked bases only), `default_branch` (the branch items
 start from and land in, when it isn't origin's HEAD: `develop` for a gitflow repo whose HEAD is `master`).
 
-Each item has a note, `items/<base>/<ITEM-ID>.md`, written by `work-on` (or backfilled by `theflow sync`):
+Each item has a note, `items/<base>/<ITEM-ID>.md`, written by `work-on` (or backfilled by `myflow sync`):
 
 ```markdown
 ---
@@ -185,7 +185,7 @@ agent: retry-sync
 ticket: https://...                           # or pr: <url>; "none" if there is none
 created: 2026-10-16
 status: active                                # wrapping during wrap-up; done | cancelled, once in done/
-claude_session: <uuid>                        # recorded by theflow sync
+claude_session: <uuid>                        # recorded by myflow sync
 mcp: <name>                                   # optional: MCP servers this item's Claude starts with (mcp/<name>.json)
 ---
 2 to 5 lines on what the item is.
@@ -208,32 +208,32 @@ yours), keep what is decided under `## Notes` in that note.
 
 - Never edit, commit, stage or check out a branch in an owned base. It stays on its default branch.
 - The only operations allowed are syncing it with the remote default branch, and adding, listing, repairing or
-  removing worktrees. A PreToolUse hook (`theflow hook protect-bases`, registered by `theflow install`) enforces
+  removing worktrees. A PreToolUse hook (`myflow hook protect-bases`, registered by `myflow install`) enforces
   this in every Claude session; if it blocks something legitimate, change its allowlist rather than working around
   it.
-- The hub pulls a base's default branch from its remote before creating a new worktree: `theflow pull <base>`. An
+- The hub pulls a base's default branch from its remote before creating a new worktree: `myflow pull <base>`. An
   owned base is reset to `origin/<default>` (fetch, checkout, `reset --hard`, clean).
-- A **linked** base is your own checkout: `theflow pull` only fast-forwards its default branch from origin (`merge
+- A **linked** base is your own checkout: `myflow pull` only fast-forwards its default branch from origin (`merge
   --ff-only` when it is checked out, which keeps your uncommitted changes), never a reset, rebase, stash, checkout or
   clean. When it cannot (the branch and origin diverged, or your changes are in the way), it stops and says so, and
   the hub asks you. Worktrees start from the local default branch, so they hold origin's commits and those a `merge:
   local` wrap-up landed but nobody pushed yet (a base whose items land as PRs starts from `origin/<default>` when it
   has commits origin lacks, so they stay out of the PR). An owned base opened with `writable: true` is treated the
   same way: fast-forwarded, never reset.
-- New base: clone it into `bases/<name>` (owned) or `ln -s <folder> bases/<name>` (linked). `theflow sync` opens
+- New base: clone it into `bases/<name>` (owned) or `ln -s <folder> bases/<name>` (linked). `myflow sync` opens
   its `base:<name>` workspace; add an entry to `flow.json` only for the options above.
 
 ## Starting and finishing items
 
 `work-on` creates code items with plain `git worktree add` (a new branch from the base's default, or an existing
-PR's branch), writes the note, and runs `theflow sync --start <base>/<ITEM-ID>`, which opens the workspace (with the
+PR's branch), writes the note, and runs `myflow sync --start <base>/<ITEM-ID>`, which opens the workspace (with the
 base's `build_panes` and `worktree_links`), trusts the folder for Claude, and starts Claude there as the item's
 agent with Remote Control on, its session named `work:<short name>` (`talk:` for a talk item). If a worktree for
 the item already exists, it resumes it instead.
 
 An item lives until its work is **merged** (or the question answered), then it **must** be wrapped up with the
 `wrap-up` skill (`/wrap-up <item>`, or `/wrap-up <item> cancel` for abandoned work), from the hub or, as `/wrap-up`
-alone, from the item's own session. It warns about pending work, stores a short outcome, and `theflow teardown`
+alone, from the item's own session. It warns about pending work, stores a short outcome, and `myflow teardown`
 removes what the item created: Docker compose stacks started from the worktree, processes running in it, its herdr
 workspace, the worktree, its branches and stashes, the merged remote branch; then it resyncs an owned base. A talk
 item holds nothing but its tab, so its wrap-up records the outcome and closes it. Every closing is
@@ -258,29 +258,29 @@ base:notes
   about 20 characters, naming the work (`retry-sync`; a review: `rv-retry-limit`). Never a ticket ID: the ID belongs in
   the branch. Its main tab, where the item's Claude runs, is `work:<short name>`;
 - a **talk item's tab** is `talk:<short name>`: a tab of its own, never a split. A talk agent found sharing a tab
-  with other panes (a session started next to a shell, then adopted) is moved into a new tab by `theflow sync`
+  with other panes (a session started next to a shell, then adopted) is moved into a new tab by `myflow sync`
   once it is idle, still running;
 - a **hub tab** is `hub:<random slug>` in the hub workspace, and `hub:<base>` for a base workspace's first tab with a
   Claude in it, until the user names it otherwise.
 
 The short name is the note's `label` and also the agent's name (herdr names match `[a-z][a-z0-9_-]{0,31}`), so it
 must be unique among active items: for a multi-base item, add the base to all but one (`export-csv`,
-`export-csv-web`). Labels are display only: workspaces are found by path, never by label. `theflow sync` puts every
+`export-csv-web`). Labels are display only: workspaces are found by path, never by label. `myflow sync` puts every
 name above back on each run, except `hub:<base>`, which the SessionStart hook gives a base's first tab when its hub
 session starts; a tab the user named keeps its name.
 
 An item's Claude **session** carries the name of its tab, `work:<short name>` or `talk:<short name>`, in Claude's prompt
-box, `/resume` and the Remote Control list: `theflow sync` passes `--name` when it starts or resumes it, and sends
+box, `/resume` and the Remote Control list: `myflow sync` passes `--name` when it starts or resumes it, and sends
 `/rename` to a running one with another name (no model turn, only while its agent is idle). A name the user gave the
 session (one without a `work:`, `talk:` or `hub:` prefix) is kept. Hub sessions keep `hub:<slug>` (or `hub:<base>`).
 
-- `theflow open` starts or attaches herdr (the hub's `herdr_session`), then runs `theflow sync` (with `--resume`
+- `myflow open` starts or attaches herdr (the hub's `herdr_session`), then runs `myflow sync` (with `--resume`
   when it had to start the server, so every item's Claude comes back after a reboot).
-- `theflow sync` creates what is missing (the hub workspace, one per base, one per worktree), keeps the names, writes
+- `myflow sync` creates what is missing (the hub workspace, one per base, one per worktree), keeps the names, writes
   a note for any worktree without one, names each item's agent and records its session id in the note. Nothing is
   ever closed, so it is safe to re-run. `--start <base>/<ITEM-ID>` starts an item's Claude (`--session-id` for a new
   one, `--resume` once it has a transcript); `--resume` does that for every item without an agent.
-- `theflow status` changes nothing: every item with its agent state (blocked first), agents no item claims (with
+- `myflow status` changes nothing: every item with its agent state (blocked first), agents no item claims (with
   their session id), items stuck in `status: wrapping`, extra workspaces rooted at a base (left over: close them),
   then the closings not yet shown to a hub session.
 - A base workspace is for looking around, for talk items, and in its first tab for a hub session for that base. The
@@ -288,10 +288,10 @@ session (one without a `work:`, `talk:` or `hub:` prefix) is kept. Hub sessions 
 
 ## herdr automation
 
-- The hub targets agents only by name (`theflow herdr agent get|focus|prompt|read|wait <name>`), never by focus or pane
-  order. Names drop when Claude exits; `theflow sync` puts them back.
+- The hub targets agents only by name (`myflow herdr agent get|focus|prompt|read|wait <name>`), never by focus or pane
+  order. Names drop when Claude exits; `myflow sync` puts them back.
 - The hub prompts an item's agent for two things, the kickoff (`work-on`) and the outcome summary (`wrap-up` from
-  the hub), and `theflow sync` sends it one command, `/rename <session name>`, when it is idle and its session lacks
+  the hub), and `myflow sync` sends it one command, `/rename <session name>`, when it is idle and its session lacks
   its item's name. It never sends work instructions, never answers an agent's approval, question or startup dialog for
   the user, and never closes a tab, pane or workspace it didn't create, except through `wrap-up`.
 - An item's closing reaches its hub as one FYI prompt, whichever session opened the item: the first hub session
@@ -300,32 +300,32 @@ session (one without a `work:`, `talk:` or `hub:` prefix) is kept. Hub sessions 
   session ran the teardown (its wrap-up reply is the report). When no hub session is free, nobody is prompted: the
   closing waits in `items/inbox.md` and the next hub session's welcome shows it (`Closed:`). The hub acknowledges an
   FYI in one line and does nothing else; the durable record is `items/inbox.md`.
-- `theflow sync` trusts a folder for Claude before starting a session there, so no trust dialog stops it. If an agent
+- `myflow sync` trusts a folder for Claude before starting a session there, so no trust dialog stops it. If an agent
   still waits on a startup dialog (`agent_not_ready`), that is the user's to answer: say so and name the workspace,
-  then `theflow herdr agent wait <name> --until idle --until done --timeout 300000` and send the kickoff.
+  then `myflow herdr agent wait <name> --until idle --until done --timeout 300000` and send the kickoff.
 - `wrap-up` from the hub refuses while the item's agent is `working` or `blocked`; an item wrapping itself up hands
-  the teardown to a detached `theflow teardown --detach`, which waits for its turn to end.
+  the teardown to a detached `myflow teardown --detach`, which waits for its turn to end.
 
 ## Herdr.app
 
-theflow also drives Herdr.app, herdr's window, when it runs in one of its terminals (`$HC_TERMINAL_ID` set, no
+myflow also drives Herdr.app, herdr's window, when it runs in one of its terminals (`$HC_TERMINAL_ID` set, no
 `$HERDR_PANE_ID`), or always with `"driver": "app"` in `flow.json` (`"herdr"` forces the herdr server). Herdr.app
 runs no herdr server: its terminals live in herdr-core (`hc`), and the window shows the layout the core keeps for it.
-`lib/hcapp.py` answers the herdr commands theflow sends there, so the conventions above hold with these differences:
+`lib/hcapp.py` answers the herdr commands myflow sends there, so the conventions above hold with these differences:
 
 - A workspace is a **space**, a tab a tab, a pane a terminal (its id is the terminal's address, `t4`). Spaces are
   flat: an item's space sits beside its base's, not under it.
-- An agent's name is the terminal's `theflow.agent` label, and its Claude session id the `theflow.session` label,
+- An agent's name is the terminal's `myflow.agent` label, and its Claude session id the `myflow.session` label,
   which the SessionStart hook sets in every Herdr.app session; sync adopts by them. A name counts only while the
-  terminal runs the session it was given to (`theflow.agent_for`; the hook carries it over a /clear), so a later
+  terminal runs the session it was given to (`myflow.agent_for`; the hook carries it over a /clear), so a later
   Claude in the same terminal is never taken for the item's agent.
-- `theflow open` only runs `theflow sync --resume`: there is no server to start, herdr-core keeps the terminals when
+- `myflow open` only runs `myflow sync --resume`: there is no server to start, herdr-core keeps the terminals when
   the window closes, and every item whose Claude isn't running (after a reboot) is resumed.
-- No notifications and no focus over hc: a closing is in `items/inbox.md` and the FYI, and `theflow herdr agent
+- No notifications and no focus over hc: a closing is in `items/inbox.md` and the FYI, and `myflow herdr agent
   focus <name>` says which space and tab to open. `hc send` holds a prompt while someone types in that terminal.
 - Closing a space ends only its terminals that work inside its folder: a session that sits in an item's space but
   works elsewhere (a hub session) stays, and teardown reports the space as left.
-- The window may run on another machine than theflow (it reaches the core over ssh). Creating and naming spaces and
+- The window may run on another machine than myflow (it reaches the core over ssh). Creating and naming spaces and
   tabs writes the core's `herdr-app` layout document, version-checked; build panes join their tab by the window's
   documented `herdr.space`/`herdr.tab` labels.
 

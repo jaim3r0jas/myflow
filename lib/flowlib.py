@@ -1,10 +1,10 @@
-"""Shared by every theflow command: the hub (its folder and flow.json), item notes, herdr and Claude's config.
+"""Shared by every myflow command: the hub (its folder and flow.json), item notes, herdr and Claude's config.
 
 A hub is a folder with a flow.json:
 
     <hub>/
     ├── flow.json           settings (see DEFAULTS) and per-base options
-    ├── CLAUDE.md           imports theflow's HUB.md, then the hub's own rules
+    ├── CLAUDE.md           imports myflow's HUB.md, then the hub's own rules
     ├── bases/<name>        a git clone owned by the hub (read-only, reset to origin on sync), or a symlink to a
     │                       folder of yours anywhere (linked: never reset; a folder without git hosts talk items only)
     ├── work/<base>/<ID>    one git worktree per code item
@@ -20,7 +20,65 @@ from pathlib import Path
 
 import hcapp
 
-FLOW = Path(__file__).resolve().parent.parent       # the theflow checkout
+__version__ = "0.1.0"
+
+FLOW = Path(__file__).resolve().parent.parent       # this myflow install: a clone, or the installed package folder
+# The one path hubs point at (skill links, hooks, status line, the CLAUDE.md import): a link to the install in use,
+# so an upgrade, a reinstall or a moved clone never leaves a hub pointing at a folder that is gone.
+CURRENT = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "myflow" / "current"
+
+
+def stable_flow(flow=None):
+    """The path to link CURRENT to: FLOW, or the same folder through a path that outlives an upgrade when there is
+    one (Homebrew's opt/<name> instead of Cellar/<name>/<version>)."""
+    flow = Path(flow or FLOW)
+    parts = flow.parts
+    if "Cellar" in parts and len(parts) > parts.index("Cellar") + 2:
+        i = parts.index("Cellar")
+        opt = Path(*parts[:i], "opt", parts[i + 1], *parts[i + 3:])
+        if opt.exists() and opt.resolve() == flow.resolve():
+            return opt
+    return flow
+
+
+def relink(force=True, link=None):
+    """Point CURRENT at this install. Without force, only a link that is missing or whose target is gone changes.
+    Returns the new target, or None when nothing changed."""
+    link = Path(link or CURRENT)
+    target = stable_flow()
+    if not force and link.exists():
+        return None
+    if link.is_symlink() and os.readlink(link) == str(target):
+        return None
+    link.parent.mkdir(parents=True, exist_ok=True)
+    tmp = link.with_name(link.name + ".new")
+    if tmp.is_symlink() or tmp.exists():
+        tmp.unlink()
+    tmp.symlink_to(target)
+    tmp.replace(link)
+    return target
+
+
+def current_target(link=None):
+    """Where CURRENT points (None without a link), and whether that folder is there."""
+    link = Path(link or CURRENT)
+    if not link.is_symlink():
+        return None, False
+    return os.readlink(link), link.exists()
+
+
+def version():
+    """myflow's version, and in a clone what `git describe` says."""
+    text = f"myflow {__version__}"
+    if (FLOW / ".git").exists():
+        try:
+            desc = subprocess.run(["git", "-C", str(FLOW), "describe", "--tags", "--always", "--dirty"],
+                                  capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            desc = ""
+        if desc:
+            text += f" ({desc})"
+    return text
 CONFIG_NAME = "flow.json"
 
 DEFAULTS = {
@@ -28,7 +86,7 @@ DEFAULTS = {
     "herdr_session": "",           # herdr session to use ("" = herdr's default one)
     "driver": "auto",              # herdr (the herdr server), app (Herdr.app over herdr-core), auto (see Hub.driver)
     "claude_home": "",             # Claude config dir for this hub's sessions ("" = $CLAUDE_CONFIG_DIR or ~/.claude)
-    "remote_control_prefix": "",   # name prefix of unnamed Remote Control sessions started under `theflow open`
+    "remote_control_prefix": "",   # name prefix of unnamed Remote Control sessions started under `myflow open`
     "wip_limit": 6,                # active items one person can review properly; work-on warns above it
     "stale_days": 7,               # an item untouched this long is a candidate for wrap-up (or cancel)
     "branch": {"ticket": "feat/{ticket}/{desc}", "adhoc": "feat/ad-hoc/{desc}"},
@@ -64,13 +122,13 @@ class Hub:
     def __init__(self, root=None):
         root = root or find_root()
         if not root:
-            sys.exit("theflow: not inside a hub (no flow.json above this folder, and $FLOW_HUB is not set). "
-                     "Create one with `theflow init <dir>`.")
+            sys.exit("myflow: not inside a hub (no flow.json above this folder, and $FLOW_HUB is not set). "
+                     "Create one with `myflow init <dir>`.")
         self.root = Path(root).resolve()
         self.config = merged(DEFAULTS, json.loads((self.root / CONFIG_NAME).read_text()))
         self.bases, self.work, self.items = self.root / "bases", self.root / "work", self.root / "items"
         self.mcp = self.root / "mcp"
-        self.inbox = self.items / "inbox.md"             # every closing, appended by `theflow teardown`
+        self.inbox = self.items / "inbox.md"             # every closing, appended by `myflow teardown`
         self.inbox_seen = self.items / ".inbox-seen"     # how many inbox entries a new hub session has been shown
         self.logs = self.items / ".logs"
         self.prefix = self.config["prefixes"]
@@ -191,7 +249,7 @@ class Hub:
 
     @property
     def driver(self):
-        """What theflow drives: "herdr" (the herdr server and its TUI) or "app" (Herdr.app's window, over herdr-core;
+        """What myflow drives: "herdr" (the herdr server and its TUI) or "app" (Herdr.app's window, over herdr-core;
         lib/hcapp.py answers herdr's commands there). flow.json's driver, or with "auto" the one this process runs
         in: a Herdr.app terminal has $HC_TERMINAL_ID and no $HERDR_PANE_ID; anything else (a herdr pane, a plain
         terminal, ssh) gets herdr."""
@@ -214,7 +272,10 @@ class Hub:
         """`herdr status server` exits 0 even when the server is down: read its status line instead."""
         if self.driver == "app":
             return self.app.running()
-        res = subprocess.run([*self.herdr_cmd, "status", "server"], capture_output=True, text=True)
+        try:
+            res = subprocess.run([*self.herdr_cmd, "status", "server"], capture_output=True, text=True)
+        except OSError:   # herdr not installed: no server
+            return False
         return res.stdout.startswith("status: running")
 
     def herdr(self, *args):
@@ -262,7 +323,7 @@ class Hub:
         return found[-1].stem if found else None
 
     def trust(self, path):
-        """Accept Claude's folder-trust dialog ahead of time, so a session started there by theflow runs (and
+        """Accept Claude's folder-trust dialog ahead of time, so a session started there by myflow runs (and
         Remote Control connects) without anyone at the keyboard. Claude keys a git worktree's trust on its main
         checkout, so that is the folder trusted. Returns the folder newly trusted, or None."""
         path = Path(path).resolve()
@@ -277,7 +338,7 @@ class Hub:
         if any(data.get("projects", {}).get(str(p), {}).get("hasTrustDialogAccepted") for p in [path, *path.parents]):
             return None
         data.setdefault("projects", {}).setdefault(str(path), {})["hasTrustDialogAccepted"] = True
-        tmp = config.with_name(config.name + ".theflow")
+        tmp = config.with_name(config.name + ".myflow")
         tmp.write_text(json.dumps(data, indent=2))
         tmp.replace(config)
         return path

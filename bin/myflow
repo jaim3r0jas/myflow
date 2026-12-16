@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# myflow: a hub of AI agent sessions in herdr, one session per piece of work. See README.md.
+set -euo pipefail
+SELF=$0; while [ -L "$SELF" ]; do L=$(readlink "$SELF"); case $L in /*) SELF=$L ;; *) SELF=$(dirname "$SELF")/$L ;; esac; done
+LIB=$(cd "$(dirname "$SELF")/../lib" && pwd -P)
+# The Python lib/*.py run on: the one an installed `myflow` started with, else python3 from PATH
+PY=python3; [ -n "${MYFLOW_PYTHON:-}" ] && [ -x "$MYFLOW_PYTHON" ] && PY=$MYFLOW_PYTHON
+export MYFLOW_PYTHON=$PY
+# Hubs point through this link; an upgrade that removed the folder it named is healed on the next myflow command
+CUR=${XDG_DATA_HOME:-$HOME/.local/share}/myflow/current
+if [ -L "$CUR" ] && [ ! -e "$CUR" ]; then "$PY" "$LIB/admin.py" relink >&2 || true; fi
+
+usage() {
+  cat <<'USAGE'
+myflow <command> [args]          (run inside a hub: a folder with flow.json, or set FLOW_HUB)
+
+  init <dir> [--name N]           create a hub (bases/, work/, items/, flow.json, CLAUDE.md, hooks) and install
+  install                         link the skills, the base guard and the status line into this hub's Claude home
+  doctor                          check what the hub needs
+  open [herdr args]               start or attach the hub's herdr session, mirrored and resumed (in Herdr.app: sync)
+  sync [--start B/ID] [--resume]  mirror bases and items into herdr; start or resume an item's Claude
+  status [--mark-seen]            every item with its agent state, idle and stuck ones, closings, the WIP count
+  teardown --check|--run|--detach B/ID [opts]   inventory or remove an item (wrap-up's mechanical half)
+  scan <path> [herdr|compose|proc]               what runs from a worktree
+  gh-check [dir]                  gh installed and logged in there
+  version                         myflow's version (also --version)
+  repo <base>                     owner/repo of a base's GitHub origin
+  pull <base>                     its default branch up to date with origin (fast-forward only when linked)
+  trust <dir>                     accept Claude's folder trust for a folder ahead of time
+  root                            the hub's folder
+  herdr <args>                    a herdr command through the hub's driver (herdr, or Herdr.app over herdr-core)
+  hook session-start|protect-bases              the Claude hooks
+  review-corpus <out.jsonl> [--since DATE]      your past review comments, to learn a review style
+USAGE
+}
+
+cmd=${1:-help}; [ $# -gt 0 ] && shift
+case $cmd in
+  init|install|doctor|root|env|repo|pull|trust|herdr|version|relink) exec "$PY" "$LIB/admin.py" "$cmd" "$@" ;;
+  --version|-V) exec "$PY" "$LIB/admin.py" version ;;
+  open) exec bash "$LIB/open.sh" "$@" ;;
+  sync) exec "$PY" "$LIB/sync.py" "$@" ;;
+  status) exec "$PY" "$LIB/sync.py" --status "$@" ;;
+  teardown) exec "$PY" "$LIB/teardown.py" "$@" ;;
+  scan) exec "$PY" "$LIB/teardown.py" --scan "$@" ;;
+  gh-check) exec bash "$LIB/gh-check.sh" "$@" ;;
+  review-corpus) exec "$PY" "$LIB/review-corpus.py" "$@" ;;
+  hook)
+    case ${1:-} in
+      session-start) exec "$PY" "$LIB/session-start.py" ;;
+      protect-bases) exec "$PY" "$LIB/protect-bases.py" ;;
+      *) echo "usage: myflow hook session-start|protect-bases" >&2; exit 2 ;;
+    esac ;;
+  help|-h|--help) usage ;;
+  *) echo "myflow: unknown command $cmd" >&2; usage >&2; exit 2 ;;
+esac

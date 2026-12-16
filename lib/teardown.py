@@ -1,8 +1,8 @@
-"""theflow teardown: inventory and tear down one item, the mechanical half of wrap-up.
+"""myflow teardown: inventory and tear down one item, the mechanical half of wrap-up.
 
-  theflow teardown --check  <base>/<ITEM-ID>          read-only: what the item holds and what is still pending
-  theflow teardown --run    <base>/<ITEM-ID> [opts]   tear it down now, from a session outside the worktree
-  theflow teardown --detach <base>/<ITEM-ID> [opts]   the same in the background, for a session wrapping itself up:
+  myflow teardown --check  <base>/<ITEM-ID>          read-only: what the item holds and what is still pending
+  myflow teardown --run    <base>/<ITEM-ID> [opts]   tear it down now, from a session outside the worktree
+  myflow teardown --detach <base>/<ITEM-ID> [opts]   the same in the background, for a session wrapping itself up:
                                                       it waits until that session's agent is idle (its turn
                                                       ended), then runs from the hub root, so closing the
                                                       workspace does not kill it
@@ -99,7 +99,7 @@ class Item:
             spec = str(Path(spec).resolve().relative_to(hub.work))
         base, _, item = spec.strip("/").removeprefix("work/").partition("/")
         if not base or not item:
-            sys.exit("usage: theflow teardown --check|--run|--detach <base>/<ITEM-ID> [options]")
+            sys.exit("usage: myflow teardown --check|--run|--detach <base>/<ITEM-ID> [options]")
         self.hub, self.repo, self.item = hub, base, item
         self.w, self.b = hub.work / base / item, hub.base_path(base)
         self.note = hub.items / base / f"{item}.md"
@@ -546,7 +546,7 @@ class Item:
             return "error", f"herdr: {str(e)[:120] or type(e).__name__}"
         moved = self.focus_before and all(p["pane_id"] != self.focus_before for p in s.panes)
         outcome = " ".join(outcome.split())[:600] or "(none)"
-        text = (f"[theflow FYI from teardown] {self.label} ({self.repo}/{self.item}), an item of this hub, "
+        text = (f"[myflow FYI from teardown] {self.label} ({self.repo}/{self.item}), an item of this hub, "
                 f"was wrapped up by {'its own session' if by == 'self' else 'another session'}: {verdict}. "
                 f"Outcome: {outcome} {teardown}"
                 + (f" Still open with the same ID: {', '.join(sib)}." if sib else "")
@@ -613,7 +613,7 @@ def main():
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
         return
-    if argv[0] == "--scan":   # theflow scan <path> [herdr|compose|proc]
+    if argv[0] == "--scan":   # myflow scan <path> [herdr|compose|proc]
         hub = flowlib.Hub()
         for kind, rows in scan(hub, Path(argv[1]).absolute(), argv[2] if len(argv) > 2 else "all").items():
             for r in rows:

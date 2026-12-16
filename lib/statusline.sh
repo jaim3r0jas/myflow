@@ -1,11 +1,11 @@
 #!/bin/bash
-# theflow's Claude Code status line (`theflow install` sets it, refreshed every second). Reads Claude's JSON on stdin.
+# myflow's Claude Code status line (`myflow install` sets it, refreshed every second). Reads Claude's JSON on stdin.
 # Left, Agnoster-like: dir > git branch (± dirty) > its open PR/MR (a link) > model > context used. Right: the hub's
 # active items (work and talk) against wip_limit, the 5h and 7d rate limits used (time to reset → reset time), the clock.
 # Needs jq and a powerline (Nerd) font; truecolor Gruvbox. The PR/MR segment also needs gh or glab.
 # so ${#var} counts characters, not bytes (macOS has no C.UTF-8, most Linux images only that)
 case $OSTYPE in darwin*) export LC_ALL=en_US.UTF-8 ;; *) export LC_ALL=C.UTF-8 ;; esac
-command -v jq >/dev/null || { echo "theflow status line: needs jq"; exit 0; }
+command -v jq >/dev/null || { echo "myflow status line: needs jq"; exit 0; }
 input=$(cat)
 
 # One jq call; missing values become "-" (read would collapse empty tab fields)
@@ -59,7 +59,7 @@ seg() {
   prev=$bg
 }
 
-# shorten PATH : ~ for home, every part but the last two cut to its first letter (~/P/h/work/theflow/item)
+# shorten PATH : ~ for home, every part but the last two cut to its first letter (~/P/h/work/myflow/item)
 shorten() {
   local p=$1 out="" i n
   case $p in "$HOME" | "$HOME"/*) p="~${p#"$HOME"}" ;; esac
@@ -149,7 +149,7 @@ pr_seg() {
   local top key cache lock label="" url="" ttl
   top=$(git -C "$dir" --no-optional-locks rev-parse --show-toplevel 2>/dev/null) || return 0
   read -r key _ < <(printf '%s\t%s' "$top" "$branch" | cksum)
-  cache="${XDG_CACHE_HOME:-$HOME/.cache}/theflow/pr/$key"
+  cache="${XDG_CACHE_HOME:-$HOME/.cache}/myflow/pr/$key"
   [ -s "$cache" ] && IFS=$'\t' read -r label url < "$cache"
   [ -n "$label" ] && ttl=$PR_TTL || ttl=$NO_PR_TTL
   if [ ! -f "$cache" ] || [ -n "$(find "$cache" -mmin +"$ttl" 2>/dev/null)" ]; then
@@ -205,7 +205,7 @@ part() {
   rp+=$1; rc+=$2
 }
 
-# The hub: the nearest flow.json above the session's dir, else $FLOW_HUB (set in every pane by `theflow open`)
+# The hub: the nearest flow.json above the session's dir, else $FLOW_HUB (set in every pane by `myflow open`)
 hub=""
 d=$dir
 while [ "${d:0:1}" = "/" ]; do
@@ -260,7 +260,8 @@ limit() {
   fi
   if [ "$r" != "-" ]; then
     r=${r%.*}
-    local t="$(fmt_left $((r - now)))→$(fmt_at "$r" "$tf")"
+    local t
+    t="$(fmt_left $((r - now)))→$(fmt_at "$r" "$tf")"
     body+=" $t"; cbody+=" \033[38;2;${C_DIM}m$t\033[0m"
   fi
   part "$body" "$cbody"

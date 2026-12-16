@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""theflow review-corpus: collect your past PR review comments, one JSON object per line.
+"""myflow review-corpus: collect your past PR review comments, one JSON object per line.
 
 Every PR you reviewed or commented on (gh search) in the GitHub owners of the hub's bases (or --owner, repeatable),
 then your inline review comments, review bodies (with their verdict) and PR conversation comments on it. Feeds the
 hub's review style guide (review/style.md, see the review skill).
 
-Usage: theflow review-corpus <out.jsonl> [--since YYYY-MM-DD] [--owner ORG ...]
+Usage: myflow review-corpus <out.jsonl> [--since YYYY-MM-DD] [--owner ORG ...]
 """
 import json
 import subprocess

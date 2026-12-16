@@ -1,4 +1,4 @@
-"""theflow's Herdr.app driver: the herdr commands theflow sends, answered in herdr's JSON shapes by herdr-core.
+"""myflow's Herdr.app driver: the herdr commands myflow sends, answered in herdr's JSON shapes by herdr-core.
 
 Herdr.app (herdr's window) runs no herdr server. Its terminals live in herdr-core, reached with `hc` (here its
 JSON-RPC API over `hc connect`), and the window shows what the core document `herdr-app` lays out:
@@ -8,9 +8,9 @@ JSON-RPC API over `hc connect`), and the window shows what the core document `he
             {"type": "block", "id": "p…", "content": {"terminal": "t4"}}, …]}}]}]}
 
 herdr's model maps onto it: a workspace is a space, a tab a tab, a pane a terminal shown in a block (its id the
-terminal's address, t4), an agent a terminal running Claude. What theflow needs that the core has no word for lives
-in labels: theflow.agent (the item's agent name: hc can't rename a terminal), theflow.session (the session id of the
-Claude running there, set by its SessionStart hook) and theflow.agent_for (the session the name was given to). herdr
+terminal's address, t4), an agent a terminal running Claude. What myflow needs that the core has no word for lives
+in labels: myflow.agent (the item's agent name: hc can't rename a terminal), myflow.session (the session id of the
+Claude running there, set by its SessionStart hook) and myflow.agent_for (the session the name was given to). herdr
 drops a name when Claude exits; a label stays, so a name counts only while the terminal runs that session (the hook
 carries it over a /clear, the same Claude under a new id).
 
@@ -21,11 +21,10 @@ What is supported and what is not (hc 0.1.23, herdr-app's own manual):
   is a kill.
 - Creating a space or tab, renaming one and moving a pane need the layout itself: a version-checked write of the
   `herdr-app` document, which the window follows live. The `herdr-app do space.new …` CLI does this the supported
-  way, but only on the machine showing the window; theflow runs where the core is.
+  way, but only on the machine showing the window; myflow runs where the core is.
 - No notifications and no focus over hc: `notification show` is skipped, `agent focus` says where to look.
 """
 import json
-import os
 import secrets
 import shlex
 import shutil
@@ -123,8 +122,13 @@ def inside(path, folder):
     return bool(path and folder) and (path == folder or path.startswith(folder.rstrip("/") + "/"))
 
 
+
+def label(labels, key):
+    """A myflow label of a terminal (myflow.<key>), or the one theflow, its former name, left there."""
+    return labels.get(f"myflow.{key}") or labels.get(f"theflow.{key}")
+
 class App:
-    """herdr's CLI as theflow uses it, over herdr-core. call(*args) returns (result, None) or (None, error)."""
+    """herdr's CLI as myflow uses it, over herdr-core. call(*args) returns (result, None) or (None, error)."""
 
     def __init__(self, claude_home="", rpc=None, sleep=time.sleep):
         self.claude_home = claude_home
@@ -179,9 +183,9 @@ class App:
     def pane(self, t, ws, tab):
         fg, status, labels = t.get("foreground") or {}, t.get("status") or {}, t.get("labels") or {}
         claude = is_claude(t)
-        sid = labels.get("theflow.session")
-        given = labels.get("theflow.agent_for")
-        name = labels.get("theflow.agent") if not (sid and given and given != sid) else None
+        sid = label(labels, "session")
+        given = label(labels, "agent_for")
+        name = label(labels, "agent") if not (sid and given and given != sid) else None
         return {"pane_id": t["address"], "workspace_id": ws, "tab_id": tab, "cwd": fg.get("cwd") or t.get("cwd"),
                 "agent": "claude" if claude else None,
                 "agent_status": STATES.get(status.get("state"), "unknown") if claude else None,
@@ -312,7 +316,7 @@ class App:
             return self.agent(a[1], a[2:], opt)
         if cmd == ("notification", "show"):
             return {"skipped": "Herdr.app shows no notifications from hc"}, None
-        return None, f"unsupported: `herdr {' '.join(a[:2])}` has no Herdr.app counterpart in theflow"
+        return None, f"unsupported: `herdr {' '.join(a[:2])}` has no Herdr.app counterpart in myflow"
 
     def agent(self, verb, rest, opt):
         panes = self.snapshot()[0]
@@ -329,7 +333,7 @@ class App:
         if verb == "rename":
             sid = (p.get("agent_session") or {}).get("value")
             _, err = self.rpc("terminal.label", {"terminal": p["pane_id"], "labels": {
-                "theflow.agent": rest[1], **({"theflow.agent_for": sid} if sid else {})}})
+                "myflow.agent": rest[1], **({"myflow.agent_for": sid} if sid else {})}})
             return ({}, None) if err is None else (None, err)
         if verb == "prompt":
             return self.send(p["pane_id"], rest[1])
@@ -341,7 +345,7 @@ class App:
             return self.rpc("terminal.read", {"terminal": p["pane_id"], "lines": int(opt("--lines", "50"))})
         if verb == "focus":
             return {"focus": f"Herdr.app has no focus command over hc: open {p['where'] or p['pane_id']} there"}, None
-        return None, f"unsupported: `herdr agent {verb}` has no Herdr.app counterpart in theflow"
+        return None, f"unsupported: `herdr agent {verb}` has no Herdr.app counterpart in myflow"
 
     def send(self, address, text):
         """Type text and press Enter. hc holds it while a person has a draft in that terminal (up to a minute)."""
@@ -354,7 +358,7 @@ class App:
             return None, "usage: agent start <name> --pane <pane>"
         sid = session_arg(claude_args)
         _, err = self.rpc("terminal.label", {"terminal": address, "labels": {
-            "theflow.agent": name, **({"theflow.agent_for": sid} if sid else {})}})
+            "myflow.agent": name, **({"myflow.agent_for": sid} if sid else {})}})
         if err:
             return None, err
         env = f"CLAUDE_CONFIG_DIR={shlex.quote(str(self.claude_home))} " if self.claude_home else ""

@@ -1,6 +1,6 @@
 # {{name}}
 
-A theflow hub: one Claude session per piece of work, dispatched from here. The shared rules:
+A myflow hub: one Claude session per piece of work, dispatched from here. The shared rules:
 
 @{{flow}}/HUB.md
 

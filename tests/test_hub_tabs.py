@@ -1,5 +1,5 @@
 """The first tab of a base workspace is a hub session too: which panes count (sync --hub-tab), what the SessionStart
-hook says there, and that theflow status no longer lists such a Claude as an orphan. Against a fake herdr.
+hook says there, and that myflow status no longer lists such a Claude as an orphan. Against a fake herdr.
 
 Run from the repo root: python3 -m unittest discover -s tests
 """
@@ -52,7 +52,7 @@ class HubTab(Fixture):
         self.hub.herdr_running = lambda: True
 
     def hub_tab(self, pane, base="x"):
-        """What `theflow sync --hub-tab [--base x]` prints for the pane."""
+        """What `myflow sync --hub-tab [--base x]` prints for the pane."""
         out = io.StringIO()
         argv = ["sync.py", "--hub-tab"] + (["--base", base] if base else [])
         with mock.patch.object(sys, "argv", argv), mock.patch.dict(os.environ, {"HERDR_PANE_ID": pane}), \
@@ -140,7 +140,7 @@ class Hook(Fixture):
         self.assertIn("👋 t: /work-on", said["systemMessage"])
         out = said["hookSpecificOutput"]
         self.assertEqual(out["sessionTitle"], "hub:calm-otter")
-        self.assertIn("in the root of the theflow hub t", out["additionalContext"])
+        self.assertIn("in the root of the myflow hub t", out["additionalContext"])
         self.assertIn(["--status", "--mark-seen"], calls)
 
     def test_the_hub_root_greets_outside_herdr(self):

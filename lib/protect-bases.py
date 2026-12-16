@@ -1,6 +1,6 @@
 """PreToolUse hook: keep the bases a hub owns read-only (a git clone directly in <hub>/bases/, next to a flow.json).
 
-Registered in the Claude home's settings.json by `theflow install`, so it runs in every session (hub, bases,
+Registered in the Claude home's settings.json by `myflow install`, so it runs in every session (hub, bases,
 worktrees) and covers every hub on the machine. A linked base (a symlink to a folder of yours) is not protected:
 its real path lies outside bases/. It denies:
 - Edit/Write/NotebookEdit of a file in an owned base,
@@ -173,7 +173,7 @@ def main():
             "permissionDecisionReason": (
                 f"Blocked ({reason}): the hub's bases are read-only. Only reading, syncing with origin/<default> "
                 "and worktree add/list/remove/prune/repair are allowed there. Do the work in a worktree under "
-                "work/<base>/ (/work-on). If this was legitimate, extend the allowlist in theflow's "
+                "work/<base>/ (/work-on). If this was legitimate, extend the allowlist in myflow's "
                 "lib/protect-bases.py."),
         }}))
 

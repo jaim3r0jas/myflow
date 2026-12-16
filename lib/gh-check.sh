@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# theflow gh-check [dir]: make sure gh works in a directory before a session relies on it, fixing what can be fixed
+# myflow gh-check [dir]: make sure gh works in a directory before a session relies on it, fixing what can be fixed
 # without the user:
 #   installed   the gh on PATH runs there. With asdf, a repo's .tool-versions may pin a github-cli version that is not
 #               installed ("No version is set for command gh"): install that version.
@@ -15,7 +15,7 @@ set -uo pipefail
 LOGIN_CMD='! gh auth login -h github.com -p https -w'
 
 DIR=$(cd "${1:-$PWD}" 2>/dev/null && pwd -P) || { echo "gh-check: no such directory: ${1:-}"; exit 1; }
-cd "$DIR"
+cd "$DIR" || exit 1
 
 # nearest github-cli pin in a .tool-versions, walking up from DIR (asdf's own lookup, ending at ~/.tool-versions)
 pinned() {

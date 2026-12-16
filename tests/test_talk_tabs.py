@@ -1,4 +1,4 @@
-"""Talk items get a tab of their own, never a split: theflow sync and the talk teardown against a fake herdr.
+"""Talk items get a tab of their own, never a split: myflow sync and the talk teardown against a fake herdr.
 
 Run from the repo root: python3 -m unittest discover -s tests
 """
