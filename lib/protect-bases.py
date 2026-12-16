@@ -9,6 +9,9 @@ its real path lies outside bases/. It denies:
   needs (branch -d/-D of a non-default branch, push --delete, stash list/show/drop),
 - shell writes into one (redirects, rm, mv, cp, touch, tee, sed -i, ...).
 Best effort: anything it cannot parse is allowed (fail open), never blocked by mistake.
+
+It also runs the jobs guard (lib/jobs.py): in a base whose flow.json says `"jobs": "ci"`, a Bash command in its
+worktrees or folder that starts a known test runner or a build that runs tests is denied, pointing to CI.
 """
 import json
 import os
@@ -154,6 +157,27 @@ def check_bash(command, cwd):
     return None
 
 
+def jobs_verdict(command, cwd):
+    """The jobs guard's denial for a Bash command, else None."""
+    import jobs   # next to this file; imported here so a broken jobs.py can only fail this check open
+    hit = jobs.check_command(command, cwd)
+    if not hit:
+        return None
+    job, base = hit
+    return (f"Blocked ({job}): base {base} runs its tests and builds in CI only, never on this machine (flow.json "
+            "\"jobs\": \"ci\"). Commit and push, then watch the CI run in the background and report its result; "
+            f"`myflow jobs {base}` prints the watch commands. If this command runs no tests, or this base should run "
+            "them here, tell the user: changing flow.json is theirs to decide.")
+
+
+def deny(reason):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": reason,
+    }}))
+
+
 def main():
     try:
         event = json.load(sys.stdin)
@@ -166,16 +190,18 @@ def main():
             reason = f"editing {path}" if path and base_of(os.path.join(cwd, path)) else None
     except Exception:
         return   # fail open: a hook bug must never block work
+    if not reason and tool == "Bash":
+        try:
+            denial = jobs_verdict(data.get("command", ""), cwd)
+        except Exception:
+            denial = None   # fail open
+        if denial:
+            deny(denial)
+        return
     if reason:
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": (
-                f"Blocked ({reason}): the hub's bases are read-only. Only reading, syncing with origin/<default> "
-                "and worktree add/list/remove/prune/repair are allowed there. Do the work in a worktree under "
-                "work/<base>/ (/work-on). If this was legitimate, extend the allowlist in myflow's "
-                "lib/protect-bases.py."),
-        }}))
+        deny(f"Blocked ({reason}): the hub's bases are read-only. Only reading, syncing with origin/<default> and "
+             "worktree add/list/remove/prune/repair are allowed there. Do the work in a worktree under work/<base>/ "
+             "(/work-on). If this was legitimate, extend the allowlist in myflow's lib/protect-bases.py.")
 
 
 if __name__ == "__main__":

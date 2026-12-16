@@ -1,7 +1,8 @@
 """SessionStart hook (registered in the hub's Claude home settings by `myflow install`, so it runs for every
 session): in a hub session, name the session, greet the user and tell Claude to run the work-on skill (review for a
-PR review) on its first reply, passing the live items and their agent states for the welcome. Silent anywhere else
-(a worktree, a talk tab, a base's later tabs, any folder outside a hub).
+PR review) on its first reply, passing the live items and their agent states for the welcome. In any other session of
+a base whose jobs run in CI only (flow.json "jobs": "ci": a worktree, a talk tab, a base's later tabs), state that
+rule and how to watch its CI (lib/jobs.py). Silent anywhere else.
 
 Two kinds of session are hub sessions: they dispatch work, never do it.
 - One in the hub root. Its herdr tab, if it still has herdr's default number, becomes hub:<random slug>.
@@ -24,6 +25,7 @@ from pathlib import Path
 
 import flowlib
 import hcapp
+import jobs
 
 SYNC = Path(__file__).resolve().parent / "sync.py"
 
@@ -44,6 +46,22 @@ def label_terminal(session_id, source=None, rpc=None):
     rpc("terminal.label", {"terminal": terminal, "labels": labels}, timeout=3)
 
 
+def jobs_context(hub, cwd):
+    """For a session in a base's worktree or folder whose jobs run in CI only: the rule and its watch commands."""
+    where = jobs.locate(str(cwd))
+    if not where or Path(where[0]) != hub.root or hub.jobs_mode(where[1]) != "ci":
+        return None
+    top = flowlib.out("git", "-C", str(cwd), "rev-parse", "--show-toplevel")
+    return jobs.describe(where[1], "ci", top or str(cwd))
+
+
+def item_session(hub, cwd):
+    """Not a hub session: only a ci base's rule, if any, goes into its context."""
+    text = jobs_context(hub, cwd)
+    if text:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}))
+
+
 def main():
     try:
         event = json.load(sys.stdin)
@@ -59,20 +77,20 @@ def main():
     if root != cwd:   # only a base's folder, inside herdr, can still be a hub session
         base = next((name for name in hub.base_names() if hub.base_path(name) == cwd), None)
         if not base or not hub.my_pane():
-            return
+            return item_session(hub, cwd)
     herdr = hub.herdr_running()
     in_herdr = herdr and bool(hub.my_pane())
     if base and not in_herdr:
-        return
+        return item_session(hub, cwd)
     run = lambda *a: subprocess.run([sys.executable, str(SYNC), *a], capture_output=True, text=True, cwd=root)
     tab = run("--hub-tab", *(["--base", base] if base else [])).stdout.strip() if in_herdr else ""
     if base and not tab:
-        return   # not the base workspace's first tab
+        return item_session(hub, cwd)   # not the base workspace's first tab
     status = run("--status", "--mark-seen").stdout.strip() if herdr else \
         "herdr not running: list work/*/* and items/*/*.md instead"
     hub_prefix = hub.prefix["hub"]
     title = tab if tab.startswith(hub_prefix.rstrip(":")) else f"{hub_prefix}{tab}" if tab else "hub"
-    bases = ", ".join(hub.base_names()) or "none yet (add one: clone into bases/<name>, or symlink a folder there)"
+    bases = ", ".join(f"{n} (ci)" if hub.jobs_mode(n) == "ci" else n for n in hub.base_names()) or "none yet (add one: clone into bases/<name>, or symlink a folder there)"
     name = hub.config["name"]
     if not base:
         where = f"This session was opened in the root of the myflow hub {name} ({root}): a hub session."
