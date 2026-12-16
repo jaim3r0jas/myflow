@@ -70,6 +70,26 @@ class Notes(unittest.TestCase):
         self.assertEqual(decisions, ["kept the old flag name"])
         self.assertEqual(blockers, ["needs the staging DB"])
 
+    def test_only_the_shifts_own_block_counts(self):
+        text = "x\n## Night\n\n### n0\ndecision: old\nnight: done old PR\n\n### n1\nnight: continuing CI\n"
+        self.assertEqual(night.night_state(text, "n1"), ("continuing", "CI", [], []))
+        self.assertEqual(night.night_state(text, "n2"), (None, "", [], []))
+
+    def test_a_new_shift_opens_its_own_block(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            note = Path(d) / "a.md"
+            note.write_text("---\nitem: a\n---\nx\n\n## Night\n\n### n0\nnight: done old\n\n## Outcome\nkept\n")
+            night.open_night_block(note, "n1")
+            night.open_night_block(note, "n1")   # once
+            text = note.read_text()
+            self.assertEqual(text.count("### n1"), 1)
+            self.assertLess(text.index("### n1"), text.index("## Outcome"))
+            self.assertEqual(night.night_state(text, "n1")[0], None)
+            note.write_text("---\nitem: b\n---\nx\n")
+            night.open_night_block(note, "n1")
+            self.assertIn("## Night\n\n### n1", note.read_text())
+
     def test_no_night_section(self):
         self.assertEqual(night.night_state("---\nitem: a\n---\nx\n"), (None, "", [], []))
 
@@ -84,13 +104,15 @@ class Guard(unittest.TestCase):
     def test_denied(self):
         for cmd in ("bw get password x", "export T=$(op read op://v/i/f)", "cd /x && psql -c 'select 1'",
                     "env FOO=1 bw unlock", "timeout 5 ssh host uptime", "gh auth login -w", "xdg-open http://x",
-                    "uv run mysql", "echo ok\nkubectl get pods", "FOO=1 op run -- make"):
+                    "uv run mysql", "echo ok\nkubectl get pods", "FOO=1 op run -- make",
+                    "# fetch creds\nbw get password prod-db", 'export PGPASSWORD="$(op read op://x/db)"',
+                    'psql "$(bw get item db)"', 'echo "`op read x`"', "x=$(echo $(bw get y))"):
             self.assertIsNotNone(night.guard_verdict(cmd), cmd)
 
     def test_allowed(self):
         for cmd in ("git status", "gh auth status", "gh pr create --draft", "git commit -m 'fix; open the door'",
                     "cat <<EOF > notes.md\nopen questions\nbw is not run here\nEOF", "echo op", "grep -r psql src",
-                    "myflow gh-check", "ls # ssh later"):
+                    "myflow gh-check", "ls # ssh later", 'echo "$(git rev-parse HEAD)"'):
             self.assertIsNone(night.guard_verdict(cmd), cmd)
 
     def test_hook_output_denies_with_the_way_out(self):
@@ -153,7 +175,7 @@ class Shift(Fixture):
         note = self.hub.items / "x" / f"{item}.md"
         note.parent.mkdir(parents=True, exist_ok=True)
         body = f"---\nitem: {item}\nrepo: x\nlabel: {item}\nagent: {item}\nstatus: active\nnight: n1\n---\nA unit.\n"
-        body += "\n## Night\n" + (f"night: {marker}\n" if marker else "")
+        body += "\n## Night\n\n### n0\nnight: done an older night\n\n### n1\n" + (f"night: {marker}\n" if marker else "")
         note.write_text(body)
         old = time.time() - age * 60
         os.utime(note, (old, old))
@@ -286,6 +308,34 @@ class Shift(Fixture):
             self.assertIn(part, report)
         self.assertIn("ended", night.status_line(self.hub))
 
+    def test_herdr_down_at_the_end_still_ends_the_shift(self):
+        self.shift(self.unit("a", pane=False), end=night.now() - datetime.timedelta(minutes=1))
+        self.herdr.panes = []
+        _, _, data = self.tick()
+        self.assertEqual(data["state"], "reported")
+        night.remove_cron.assert_called_once()
+        self.assertTrue((night.night_dir(self.hub) / "n1.md").exists())
+
+    def test_a_parked_agent_that_still_works_keeps_its_slot(self):
+        self.shift(self.unit("a", state="parked", status="working", age=1), self.unit("b", status="working", age=1),
+                   {"id": "q", "base": "x", "source": "issue", "stop": "plan", "state": "queued", "nudges": 0})
+        self.tick()
+        self.assertEqual(self.started, [])
+
+    def test_a_parked_unit_that_finishes_after_all_is_done(self):
+        self.shift(self.unit("a", state="parked", marker="done draft PR", status="idle", age=1))
+        _, _, data = self.tick()
+        self.assertEqual((self.by_id(data, "a")["state"], self.by_id(data, "a")["reason"]), ("done", "draft PR"))
+
+    def test_stop_ends_the_shift(self):
+        self.shift(self.unit("a", status="working", age=1))
+        with mock.patch.object(sys, "argv", ["night.py", "stop"]), \
+                mock.patch("night.Hub", return_value=self.hub), contextlib.redirect_stdout(io.StringIO()):
+            night.main()
+        data = night.load(night.night_dir(self.hub) / "n1.json")
+        self.assertEqual(data["state"], "reported")
+        self.assertTrue(any(e["what"] == "stopped" for e in data["events"]))
+
     def test_a_second_tick_waits_for_the_lock(self):
         import fcntl
         self.shift(self.unit("a"))
@@ -398,6 +448,18 @@ class StartAndCron(Fixture):
             self.assertTrue(night.remove_cron(self.hub))
             self.assertEqual(tab, ["0 3 * * * backup"])
 
+    def test_an_unreadable_crontab_is_never_replaced(self):
+        with mock.patch("night.crontab_lines", return_value=None), mock.patch("night.set_crontab") as write:
+            self.assertIn("not installed", night.install_cron(self.hub, 10))
+            self.assertFalse(night.remove_cron(self.hub))
+            write.assert_not_called()
+
+    def test_no_crontab_yet_is_an_empty_one(self):
+        with mock.patch("night.flowlib.sh", return_value=(1, "", "no crontab for someone")):
+            self.assertEqual(night.crontab_lines(), [])
+        with mock.patch("night.flowlib.sh", return_value=(1, "", "crontab: permission denied")):
+            self.assertIsNone(night.crontab_lines())
+
     def test_the_driver_can_be_forced_for_cron(self):
         with mock.patch.dict(os.environ, {"MYFLOW_DRIVER": "app"}):
             self.assertEqual(self.hub.driver, "app")
@@ -469,10 +531,13 @@ class Status(Fixture):
     def test_night_units_count_apart_from_the_wip_limit(self):
         herdr = FakeHerdr(self.path)
         self.hub.herdr_try = herdr
+        night.save(night.night_dir(self.hub) / "n1.json", {"date": "n1", "state": "running", "units": []})
+        night.save(night.night_dir(self.hub) / "n0.json", {"date": "n0", "state": "reported", "units": []})
         s = sync.Sync(self.hub, status=True)
         s.item_row("idle", "a", "a", 0, {"night": "n1"})
         s.item_row("idle", "b", "b", 0, {})
-        self.assertEqual((s.active, s.night), (1, 1))
+        s.item_row("idle", "c", "c", 0, {"night": "n0"})   # its shift ended: back under the limit
+        self.assertEqual((s.active, s.night), (2, 1))
         self.assertIn("[night n1]", s.rows[0][1])
 
 

@@ -136,7 +136,7 @@ class Sync:
     def item_row(self, state, label, detail, idle, meta=None):
         """An active item's row, flagged when nobody has touched it for stale_days or its teardown is stuck. A night
         shift's unit counts apart from wip_limit."""
-        if (meta or {}).get("night"):
+        if (meta or {}).get("night") and self.night_running(meta["night"]):
             self.night += 1
             detail = f"{detail}  [night {meta['night']}]"
         else:
@@ -147,6 +147,12 @@ class Sync:
             self.stale.append(label)
             detail = f"{detail}  [idle {idle}d: wrap up or cancel?]"
         self.row(state, label, detail)
+
+    def night_running(self, date):
+        """Whether the night shift of that date still runs (its units count apart from wip_limit until it ends)."""
+        import night
+        _, data = night.shift_by_date(self.hub, date)
+        return bool(data) and data.get("state") == "running"
 
     def idle_days(self, path, meta):
         """Days since the item was last touched: its Claude transcript, its last commit or the note's created date.

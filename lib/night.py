@@ -22,6 +22,7 @@ hub session runs `tick` too, on its own loop, and judges what tick flags. tick t
 A unit's agent keeps `## Night` in its item note: `decision: ...` lines for choices it made on the user's behalf,
 `blocker: ...` for what needs the user, and last a marker, `night: done|parked|continuing <reason>`.
 """
+import contextlib
 import datetime
 import fcntl
 import json
@@ -164,9 +165,13 @@ def section(text, title):
     return m.group(1).strip() if m else ""
 
 
-def night_state(text):
-    """(marker, reason, decisions, blockers) from a note's `## Night` section: the last `night: <marker> <reason>`."""
+def night_state(text, date=None):
+    """(marker, reason, decisions, blockers) from a note's `## Night` section: the last `night: <marker> <reason>`.
+    With date, only that shift's block (`### <date>`): an item picked on an earlier night keeps that night's lines."""
     body = section(text, "Night")
+    if date:
+        m = re.search(rf"^### {re.escape(date)}\b[^\n]*\n(.*?)(?=^### |\Z)", body, re.M | re.S)
+        body = m.group(1) if m else ""
     marker, reason = None, ""
     for m in re.finditer(r"^\s*[-*]?\s*night:\s*(done|parked|continuing)\b[\s:,-]*(.*)$", body, re.M | re.I):
         marker, reason = m.group(1).lower(), m.group(2).strip()
@@ -189,10 +194,16 @@ def active_notes(hub):
             yield note, meta, note.read_text()
 
 
-def ensure_night_section(note):
+def open_night_block(note, date):
+    """Give the note a `## Night` section (last in the note) with a fresh `### <date>` block for this shift."""
     text = note.read_text()
     if not re.search(r"^## Night\b", text, re.M):
-        note.write_text(text.rstrip("\n") + "\n\n## Night\n")
+        text = text.rstrip("\n") + "\n\n## Night\n"
+    if not re.search(rf"^### {re.escape(date)}\b", section(text, "Night") + "\n", re.M):
+        m = re.search(r"^## Night\b.*?(?=^## |\Z)", text, re.M | re.S)
+        end = m.end()
+        text = text[:end].rstrip("\n") + f"\n\n### {date}\n" + ("\n" + text[end:] if text[end:] else "")
+    note.write_text(text)
 
 
 # ---- phase 1: candidates --------------------------------------------------------------------------------------
@@ -457,8 +468,12 @@ def cron_line(hub, minutes):
 
 
 def crontab_lines():
-    rc, out, _ = flowlib.sh("crontab", "-l")
-    return out.splitlines() if rc == 0 else []
+    """The user's crontab lines ([] when there is none), or None when crontab could not be read: then nothing is
+    written back, so an error never replaces the user's jobs."""
+    rc, out, err = flowlib.sh("crontab", "-l")
+    if rc == 0:
+        return out.splitlines()
+    return [] if "no crontab" in err.lower() else None
 
 
 def set_crontab(lines):
@@ -473,13 +488,18 @@ def ours(line, hub):
 
 def install_cron(hub, minutes):
     hub.logs.mkdir(parents=True, exist_ok=True)
-    lines = [line for line in crontab_lines() if not ours(line, hub)] + [cron_line(hub, minutes)]
+    have = crontab_lines()
+    if have is None:
+        return "! crontab could not be read: cron line not installed, only the supervisor ticks"
+    lines = [line for line in have if not ours(line, hub)] + [cron_line(hub, minutes)]
     ok, err = set_crontab(lines)
     return f"cron: tick every {minutes} min" if ok else f"! cron line not installed ({err}): only the supervisor ticks"
 
 
 def remove_cron(hub):
     lines = crontab_lines()
+    if lines is None:
+        return False
     kept = [line for line in lines if not ours(line, hub)]
     if kept != lines:
         set_crontab(kept)
@@ -488,7 +508,7 @@ def remove_cron(hub):
 
 
 def cron_installed(hub):
-    return any(ours(line, hub) for line in crontab_lines())
+    return any(ours(line, hub) for line in crontab_lines() or [])
 
 
 # ---- phase 3: starting a unit ---------------------------------------------------------------------------------
@@ -621,7 +641,7 @@ def start_unit(hub, data, unit, found):
         if pane and pane.get("agent_status") in ("working", "blocked"):
             return None, f"its agent is {pane['agent_status']}"
         set_note_field(note, "night", data["date"])
-        ensure_night_section(note)
+        open_night_block(note, data["date"])
         if pane:
             hub.herdr_try("agent", "prompt", pane["pane_id"], "/exit")
             for _ in range(30):
@@ -674,7 +694,8 @@ def create_item(hub, data, unit, cfg):
             "ticket": unit.get("ref") if unit["source"] == "issue" else "none",
             "created": now().date().isoformat(), "status": "active", "night": data["date"]}
     what = unit.get("title") or item
-    write_note(note, meta, f"{what} (night shift {data['date']}, stop: {STOPS[unit['stop']]}).\n\n## Night")
+    write_note(note, meta, f"{what} (night shift {data['date']}, stop: {STOPS[unit['stop']]}).\n\n## Night\n\n"
+                           f"### {data['date']}")
     return meta, item, note
 
 
@@ -711,16 +732,27 @@ def screen(hub, agent):
     return (text if isinstance(text, str) else json.dumps(res))[-3000:]
 
 
+@contextlib.contextmanager
+def locked(hub, wait=True):
+    """The shift lock: every change to a shift file is made under it, after reading the file again. Yields False
+    when wait is off and someone else holds it."""
+    night_dir(hub).mkdir(parents=True, exist_ok=True)
+    with open(night_dir(hub) / ".lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except OSError:
+            yield False
+            return
+        yield True
+
+
 def tick(hub, dry=False):
     """One supervision pass over the running shift. Returns (actions, flags) for the supervisor."""
     path, data = current(hub)
     if not path:
         return ["no night shift running"], []
-    night_dir(hub).mkdir(parents=True, exist_ok=True)
-    with open(night_dir(hub) / ".lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+    with locked(hub, wait=False) as got:
+        if not got:
             return ["another tick is running"], []
         data = load(path)   # read again under the lock
         actions, flags = supervise(hub, data, dry)
@@ -736,8 +768,14 @@ def supervise(hub, data, dry=False):
     t = time.time()
     say = lambda unit, text: actions.append(f"{unit['id']}: {text}")
     if not found:   # herdr down or unreachable from here (cron): judging now would park every unit as gone
-        event(data, "no herdr", detail="herdr did not answer: nothing judged, nothing started")
-        return ["herdr did not answer: nothing judged, nothing started"], flags
+        if not data.get("no_herdr"):
+            data["no_herdr"] = stamp()
+            event(data, "no herdr", detail="herdr did not answer: nothing judged, nothing started")
+        actions = ["herdr did not answer: nothing judged, nothing started"]
+        if now() >= parse(data["end"]) and not dry:
+            actions += end_shift(hub, data)
+        return actions, flags
+    data.pop("no_herdr", None)
     if data.get("supervisor") and found and not any(p["pane_id"] == data["supervisor"] and p.get("agent")
                                                      for p in found):
         if not data.get("supervisor_lost"):
@@ -751,7 +789,7 @@ def supervise(hub, data, dry=False):
             say(unit, "parked: note gone")
             continue
         text, meta = note.read_text(), read_note(note)
-        marker, reason, decisions, blockers = night_state(text)
+        marker, reason, decisions, blockers = night_state(text, data["date"])
         seen = set(unit.get("decisions", []))
         for d in decisions:
             if d not in seen:
@@ -810,22 +848,43 @@ def supervise(hub, data, dry=False):
                 event(data, "stuck?", unit["id"], f"working, no activity for {int(quiet)} min")
                 flags.append({"unit": unit["id"], "kind": "stuck", "screen": screen(hub, meta.get("agent"))})
                 say(unit, f"stuck? no activity for {int(quiet)} min")
-    closing = now() >= parse(data["end"])
-    if not closing:
+    for unit in [u for u in data["units"] if u["state"] == "parked" and u.get("note")]:
+        note = hub.root / unit["note"]   # a parked unit whose agent went on and finished after all
+        if note.exists() and night_state(note.read_text(), data["date"])[0] == "done" and not unit.get("late"):
+            unit["late"] = True
+            unit["state"], unit["reason"] = "done", night_state(note.read_text(), data["date"])[1]
+            event(data, "done (after it was parked)", unit["id"], unit["reason"])
+            say(unit, "done after it was parked")
+    if now() < parse(data["end"]):
         actions += start_next(hub, data, found, dry)
     elif data["state"] == "running" and not dry:
-        data["state"] = "reported"
-        event(data, "ended")
-        out = write_report(hub, data)
-        remove_cron(hub)
-        actions.append(f"shift ended: report {out.relative_to(hub.root)}")
-        fyi(hub, data, out)
+        actions += end_shift(hub, data)
     return actions, flags
+
+
+def end_shift(hub, data):
+    data["state"] = "reported"
+    event(data, "ended")
+    out = write_report(hub, data)
+    remove_cron(hub)
+    fyi(hub, data, out)
+    return [f"shift ended: report {out.relative_to(hub.root)}"]
+
+
+def busy_parked(hub, data, found):
+    """Parked units whose agent still works (parked as hung or by the supervisor): they keep their slot."""
+    n = 0
+    for u in data["units"]:
+        if u["state"] == "parked" and u.get("note") and (hub.root / u["note"]).exists():
+            meta = read_note(hub.root / u["note"])
+            if (agent_pane(found, meta.get("agent"), meta.get("claude_session")) or {}).get("agent_status") == "working":
+                n += 1
+    return n
 
 
 def start_next(hub, data, found, dry):
     actions = []
-    running = sum(u["state"] == "running" for u in data["units"])
+    running = sum(u["state"] == "running" for u in data["units"]) + busy_parked(hub, data, found)
     queued = [u for u in data["units"] if u["state"] == "queued"]
     if not queued or running >= data["max_parallel"]:
         return actions
@@ -915,7 +974,7 @@ def status_json(hub, data):
             meta = read_note(hub.root / u["note"])
             pane = agent_pane(found, meta.get("agent"), meta.get("claude_session"))
             live = (pane or {}).get("agent_status")
-            marker, reason, decisions, blockers = night_state((hub.root / u["note"]).read_text())
+            marker, reason, decisions, blockers = night_state((hub.root / u["note"]).read_text(), data["date"])
             u = {**u, "agent_status": live, "marker": marker, "marker_reason": reason, "blockers": blockers,
                  "decisions": decisions}
         units.append(u)
@@ -1034,13 +1093,33 @@ def without_heredocs(command):
     return "\n".join(out)
 
 
+def substitutions(text):
+    """The commands inside $(...) and backticks, also within double quotes, nested ones too."""
+    found = re.findall(r"`([^`]*)`", text)
+    for i, c in enumerate(text):
+        if text.startswith("$(", i):
+            depth, j = 0, i + 1
+            while j < len(text):
+                depth += {"(": 1, ")": -1}.get(text[j], 0)
+                if depth == 0:
+                    break
+                j += 1
+            found.append(text[i + 2:j])
+    return found
+
+
 def segments(command):
-    """The simple commands of a shell line, as word lists (quotes kept together, comments dropped)."""
-    text = without_heredocs(command or "").replace("\n", " ; ").replace("`", " ; ")
+    """The simple commands of a shell line, as word lists (quotes kept together, comments dropped line by line,
+    command substitutions checked as commands of their own)."""
+    lines = [re.sub(r"(^|\s)#.*$", "", line) for line in without_heredocs(command or "").split("\n")]
+    text = " ; ".join(lines)
+    for inner in substitutions(text):
+        yield from segments(inner)
+    text = text.replace("`", " ; ")
     try:
         lex = shlex.shlex(text, posix=True, punctuation_chars=True)
         lex.whitespace_split = True
-        lex.commenters = "#"
+        lex.commenters = ""
         tokens = list(lex)
     except ValueError:
         tokens = re.split(r"\s+", text)
@@ -1144,19 +1223,23 @@ def main():
         elif cmd == "report":
             print(write_report(hub, data))
         elif cmd == "stop":
-            data["end"] = stamp()
-            event(data, "stopped")
-            save(path, data)
+            with locked(hub):
+                data = load(path)
+                data["end"] = stamp()
+                event(data, "stopped")
+                save(path, data)
             actions, _ = tick(hub)
             print("\n".join(actions))
         elif cmd == "park":
             if len(rest) < 2:
                 sys.exit('usage: myflow night park <unit> "<reason>"')
-            unit = next((u for u in data["units"] if rest[0] in (u["id"], u.get("label"), u.get("agent"))), None)
-            if not unit:
-                sys.exit(f"no unit {rest[0]} in the shift")
-            park(data, unit, rest[1])
-            save(path, data)
+            with locked(hub):
+                data = load(path)
+                unit = next((u for u in data["units"] if rest[0] in (u["id"], u.get("label"), u.get("agent"))), None)
+                if not unit:
+                    sys.exit(f"no unit {rest[0]} in the shift")
+                park(data, unit, rest[1])
+                save(path, data)
             print(f"{unit['id']}: parked ({rest[1]})")
         elif cmd == "mode":
             if not rest:
@@ -1164,9 +1247,11 @@ def main():
                 return
             if rest[0] not in MODES:
                 sys.exit(f"usage: myflow night mode [{'|'.join(MODES)}]")
-            data["mode"] = rest[0]
-            event(data, "mode", detail=f"{rest[0]} for units started from now on")
-            save(path, data)
+            with locked(hub):
+                data = load(path)
+                data["mode"] = rest[0]
+                event(data, "mode", detail=f"{rest[0]} for units started from now on")
+                save(path, data)
             print(f"mode {rest[0]}: units started from now on (running ones keep theirs)")
     else:
         sys.exit(f"myflow night: unknown command {cmd} (myflow night --help)")
