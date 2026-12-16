@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,14 +13,22 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# macOS runners (gh-18): since 2026-12-16 hosted macOS jobs often get no runner and GitHub cancels them after
+# 15 minutes with no steps, which turned main red on merges whose code was fine. So:
+# - macOS runs on a pinned image, macos-15, not the moving macos-latest label;
+# - macOS runs on pull requests (every PR that merges was tested there) and on a manual run (workflow_dispatch), not
+#   on the push to main: main's result then comes from the Linux jobs, which reflect the code, not the macOS queue;
+# - every job has a timeout. The wait for a runner cannot be bounded in Actions: timeout-minutes counts from the
+#   job's start. A macOS job lost in the queue on a PR is re-run, not ignored.
 jobs:
   test:
     name: test (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-15"]') }}
         python: ["3.9", "3.x"]
     steps:
       - uses: actions/checkout@v5
@@ -52,6 +61,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -75,10 +85,11 @@ jobs:
   package:
     name: package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-15"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
