@@ -365,8 +365,9 @@ def jobs_cmd(args):
     a run. A path (default: here) is a worktree or folder of a base; its checkout's CI files are the ones read."""
     hub = Hub()
     arg = args[0] if args else "."
-    if arg in hub.base_names():
-        base, path = arg, hub.base_path(arg)
+    branch = None
+    if arg in hub.base_names():   # the base's own checkout: its branch is not an item's, keep <branch> to fill in
+        base, path, branch = arg, hub.base_path(arg), ""
     else:
         where = jobs.locate(str(Path(arg).absolute()))
         if not where or Path(where[0]) != hub.root:
@@ -374,7 +375,7 @@ def jobs_cmd(args):
         base, path = where[1], Path(arg).absolute()
         top = flowlib.out("git", "-C", str(path), "rev-parse", "--show-toplevel")
         path = Path(top) if top else path
-    print(jobs.describe(base, hub.jobs_mode(base), str(path)))
+    print(jobs.describe(base, hub.jobs_mode(base), str(path), branch=branch))
 
 
 def env(args):

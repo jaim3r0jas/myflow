@@ -245,7 +245,7 @@ commands to watch a run with it; a base whose CI is not GitHub Actions or GitLab
 statuses on its forge. With no CI config, or one that does not run the tests the work needs, the agent says so in its
 plan and proposes adding it.
 
-- The kickoff carries `myflow jobs <base>`; the SessionStart hook gives every session in a `ci` base's worktrees or
+- The kickoff carries `myflow jobs work/<base>/<ITEM-ID>`; the SessionStart hook gives every session in a `ci` base's worktrees or
   folder the same text (the hub's own sessions mark the base `(ci)` in the welcome).
 - `myflow doctor` prints each base's mode and fails a `ci` base with no CI config, or a `jobs` value that is neither.
 - The **jobs guard** (in the PreToolUse hook, `lib/jobs.py`) denies a Bash command, in a `ci` base's worktrees or

@@ -140,6 +140,8 @@ class DetectionTest(unittest.TestCase):
         self.assertIn("no CI config found", none)
         self.assertIn("propose adding one", none)
         self.assertIn("run locally", jobs.describe("api", "local", str(gha)))
+        # the base's own checkout (`myflow jobs <base>`): no item branch, the placeholder stays
+        self.assertIn("gh run list --branch <branch>", jobs.describe("api", "ci", str(gha), origin="", branch=""))
 
     def test_doctor_checks(self):
         gha, bare = self.repo(".github/workflows/ci.yml"), self.repo()
@@ -194,6 +196,12 @@ BLOCKED = {
     "cd sub && pytest": "pytest",
     "git status && pytest 2>&1 | tail -5": "pytest",
     "bash -c 'go test ./...'": "go test",
+    "# run the suite\npytest -q": "pytest",
+    "ls # list\nmake test": "make test",
+    "git log --grep=fix#5 && pytest": "pytest",
+    "echo '#'; pytest": "pytest",
+    "cat > notes.txt <<'EOF'\npytest\nEOF\ngo test ./...": "go test",
+    "git commit -m 'one\ntwo' && cargo test": "cargo test",
 }
 ALLOWED = [
     "git status", "git commit -m 'run pytest and npm test'", "git push -u origin HEAD",
@@ -202,6 +210,9 @@ ALLOWED = [
     "gh run watch 123 --exit-status", "gh pr checks 5 --watch", "python3 -m pip install pytest",
     "python3 -m py_compile lib/jobs.py", "uv pip install pytest", "pip install tox", "mvn -DskipTests package",
     "./gradlew build -x test", "test -f setup.py && echo yes", "python manage.py migrate", "echo 'unterminated",
+    "cat > scripts/ci.sh <<'EOF'\n#!/bin/sh\npytest -q\nmake test\nEOF",
+    "cat <<-EOF > Makefile\n\ttest:\n\t\tgo test ./...\n\tEOF\ngit add Makefile",
+    "git commit -F - <<\\MSG\nRun npm test in CI\nMSG", "cat <<<'pytest'", "# pytest\ngit status",
 ]
 
 

@@ -273,9 +273,61 @@ VALUE_FLAGS = {"--with", "--python", "-p", "--extra", "--group", "--package", "-
                "--workspace", "-w", "--filter", "-F"}
 
 
+HEREDOC = re.compile(r"<<-?[ \t]*\\?(['\"]?)([A-Za-z_][\w.-]*)\1")
+
+
+def code_only(command):
+    """The command line without what the shell never runs as a command: # comments (to the end of their line) and
+    heredoc bodies (up to their delimiter line). Quotes are followed across lines, so a # or << inside them stays."""
+    out, i, n, quote, pending = [], 0, len(command), None, []
+    while i < n:
+        c = command[i]
+        if quote:
+            if c == "\\" and quote == '"' and i + 1 < n:
+                out.append(command[i:i + 2])
+                i += 2
+                continue
+            quote = None if c == quote else quote
+            out.append(c)
+            i += 1
+        elif c == "\\" and i + 1 < n:
+            out.append(command[i:i + 2])
+            i += 2
+        elif c in "'\"":
+            quote = c
+            out.append(c)
+            i += 1
+        elif c == "#" and (i == 0 or command[i - 1] in " \t\n;&|()"):
+            end = command.find("\n", i)
+            i = n if end < 0 else end
+        elif command.startswith("<<<", i):   # a here-string: one word, on this line
+            out.append("<<<")
+            i += 3
+        elif HEREDOC.match(command, i):
+            m = HEREDOC.match(command, i)
+            pending.append(m.group(2))
+            out.append(f"<< {m.group(2)}")
+            i = m.end()
+        elif c == "\n" and pending:
+            out.append(c)
+            i += 1
+            for delimiter in pending:   # each body in turn, up to its delimiter line
+                while i < n:
+                    end = command.find("\n", i)
+                    line, i = command[i:n if end < 0 else end], n if end < 0 else end + 1
+                    if line.strip() == delimiter:
+                        break
+            pending = []
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
 def tokens_of(command):
-    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
+    lexer = shlex.shlex(code_only(command).replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
     lexer.whitespace_split = True
+    lexer.commenters = ""   # code_only dropped the comments; a # inside a word (fix#5) is the word's
     return list(lexer)
 
 
