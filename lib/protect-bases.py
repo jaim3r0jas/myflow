@@ -2,7 +2,8 @@
 
 Registered in the Claude home's settings.json by `myflow install`, so it runs in every session (hub, bases,
 worktrees) and covers every hub on the machine. A linked base (a symlink to a folder of yours) is not protected:
-its real path lies outside bases/. It denies:
+its real path lies outside bases/. Nor is a bases/<name> that does not exist yet: creating one (`ln -s <folder>
+bases/<name>`, `mkdir`, `cp`, a clone) is how a base is added. It denies:
 - Edit/Write/NotebookEdit of a file in an owned base,
 - a git command run on one (by -C or by the working directory, `cd` included) that is not on the allowlist:
   reading, the sync (fetch, checkout <default>, reset --hard origin/<default>, clean), worktree, and what wrap-up
@@ -13,6 +14,7 @@ Best effort: anything it cannot parse is allowed (fail open), never blocked by m
 It also runs the jobs guard (lib/jobs.py): in a base whose flow.json says `"jobs": "ci"`, a Bash command in its
 worktrees or folder that starts a known test runner or a build that runs tests is denied, pointing to CI.
 """
+import glob
 import json
 import os
 import re
@@ -33,16 +35,26 @@ WRITERS = {"rm", "mv", "cp", "touch", "tee", "truncate", "mkdir", "rmdir", "ln",
 
 
 def base_of(path):
-    """The owned base a path is in (<hub>/bases/<name>, a real folder, with <hub>/flow.json), or None."""
+    """The owned base a path is in (<hub>/bases/<name>, an existing real folder, with <hub>/flow.json), or None.
+
+    A bases/<name> that does not exist yet is no base: the path is a new entry being created there. A name the shell
+    expands is judged by what it can name: a glob by the entries it matches, a $... or {...} as an owned base."""
     real = os.path.realpath(path)
     parts = real.split(os.sep)
     for i in range(len(parts) - 2, 0, -1):
         if parts[i] == "bases":
             hub = os.sep.join(parts[:i]) or os.sep
-            base = os.path.join(hub, "bases", parts[i + 1])
-            if os.path.isfile(os.path.join(hub, "flow.json")) and not os.path.islink(base) \
-                    and not writable(hub, parts[i + 1]):
-                return base
+            if not os.path.isfile(os.path.join(hub, "flow.json")):
+                continue
+            name = parts[i + 1]
+            base = os.path.join(hub, "bases", name)
+            if any(c in name for c in "$`{"):
+                return base   # the shell expands it, the guard cannot: it may name an owned base
+            for match in glob.glob(glob.escape(os.path.join(hub, "bases")) + os.sep + name) \
+                    if any(c in name for c in "*?[") else [base]:
+                if os.path.isdir(match) and not os.path.islink(match) \
+                        and not writable(hub, os.path.basename(match)):
+                    return match
     return None
 
 
